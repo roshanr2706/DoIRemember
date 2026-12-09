@@ -266,9 +266,9 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M1 — Grading engine (pure TS, test-first)
 
-- [ ] `normalize` + `tokenize` + tests
-- [ ] Light stemmer + tests
-- [ ] Sentence/unit segmentation (abbreviation- and list-aware) + tests
+- [x] `normalize` + `tokenize` + tests
+- [x] Light stemmer + tests
+- [x] Sentence/unit segmentation (abbreviation- and list-aware) + tests
 - [ ] Term weighting (IDF-ish, stopwords, key-term boosts) + tests
 - [ ] Similarity measures (weighted token recall with typo tolerance, char-trigram Dice, bigram overlap) + tests
 - [ ] Unit alignment (order-independent, many-to-one) + tests

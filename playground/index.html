@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DoIRemember playground</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #f9fbfd;
+      }
+      .toolbar {
+        height: 104px;
+        background: #edf2fa;
+        border-bottom: 1px solid #c7c7c7;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        gap: 12px;
+      }
+      .toolbar small {
+        color: #555;
+      }
+      .kix-appview-editor {
+        position: absolute;
+        top: 105px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: auto;
+      }
+      .page {
+        background: white;
+        width: 680px;
+        margin: 24px auto;
+        padding: 64px 72px;
+        box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+        line-height: 1.6;
+      }
+      .dev {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        z-index: 1;
+        display: flex;
+        gap: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <strong>Fake Docs toolbar</strong
+      ><small>The overlay should cover only the area below this bar.</small>
+    </div>
+    <div class="kix-appview-editor"><div class="page" id="page"></div></div>
+    <div class="dev">
+      <label
+        >cover
+        <select id="cover">
+          <option>opaque</option>
+          <option>blur</option>
+        </select></label
+      >
+      <label
+        >tab
+        <select id="tab">
+          <option>check</option>
+          <option>insert</option>
+        </select></label
+      >
+      <button id="fail">Simulate load error</button>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

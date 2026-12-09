@@ -29,6 +29,7 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - `pnpm format` runs Prettier on everything (run it before committing)
 - If types for `defineBackground`/`browser` are missing (fresh clone), run `pnpm build` or `pnpm exec wxt prepare` to generate `.wxt/`.
 - Use WXT's `browser` global (typed), not `chrome`: `chrome` has no types here. `browser.sidePanel`, `browser.commands`, etc. all work.
+- `pnpm playground` serves `playground/` on http://localhost:5179: the real overlay over a fake Docs page, with a memory store. Use it to check UI changes in a browser (also in `.claude/launch.json`).
 - Placeholder icons come from `node scripts/make-icons.mjs` (replace with real art in M7).
 
 ## Architecture in one breath
@@ -37,6 +38,8 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - `entrypoints/background.ts`: `chrome.commands` shortcuts, message routing, **all AI calls** (the API key never enters the Docs page).
 - `entrypoints/sidepanel/`: scope picker, controls, settings, history, AI report.
 - `lib/messaging.ts`: typed message contracts. Add new messages there, never ad hoc.
+- `lib/overlay/session.ts` (`RecallSession`) holds all recall behaviour and state with no DOM; `lib/overlay/overlay.ts` only renders that state. Put logic in the session and test it there.
+- `lib/storage/`: `store.ts` (`KeyValueStore`; `memoryStore()` for tests), `settings.ts` (sync), `history.ts` (local).
 
 ## Gotchas (things that will bite you)
 

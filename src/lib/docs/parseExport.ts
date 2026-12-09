@@ -122,15 +122,14 @@ export function docModelFromText(text: string, title = 'Pasted text'): DocModel 
 }
 
 /**
- * The text to grade against. `sectionId` null = whole doc (all headings included).
- * For a section: its blocks plus nested subsections (with their headings), but not
- * its own heading, which the user can see as the prompt.
+ * The text to grade against. `sectionId` null = whole doc; otherwise the section's
+ * blocks plus its nested subsections. Headings are left out: they are structure,
+ * not facts to recall, and grading them made scores harsh (see plan §9).
  */
 export function scopeText(model: DocModel, sectionId: string | null): string {
   const lines: string[] = [];
   if (sectionId === null) {
     for (const s of model.sections) {
-      if (s.heading) lines.push(s.heading);
       lines.push(...s.blocks);
     }
     return lines.join('\n');
@@ -143,7 +142,7 @@ export function scopeText(model: DocModel, sectionId: string | null): string {
     const s = model.sections[j]!;
     if (root.level > 0 && s.level <= root.level) break;
     if (root.level === 0) break; // intro has no subsections
-    lines.push(s.heading, ...s.blocks);
+    lines.push(...s.blocks);
   }
   return lines.join('\n');
 }

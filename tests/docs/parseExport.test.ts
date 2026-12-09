@@ -56,21 +56,16 @@ describe('parseExportHtml', () => {
 describe('scopeText', () => {
   const model = parseExportHtml(html);
 
-  it('whole doc includes headings and every block', () => {
+  it('whole doc includes every block but no headings', () => {
     const text = scopeText(model, null);
     expect(text.split('\n')[0]).toBe('Cells are the basic unit of life.');
-    expect(text).toContain('Light reactions');
+    expect(text).not.toContain('Light reactions');
     expect(text).toContain('Glycolysis; Cytoplasm');
   });
 
-  it('a section includes its subsections but not its own heading or later sections', () => {
+  it('a section includes its subsections but no headings or later sections', () => {
     expect(scopeText(model, 'photosynthesis')).toBe(
-      [
-        'Plants make glucose from light.',
-        'Light reactions',
-        '- Water is split',
-        '- Oxygen is released',
-      ].join('\n'),
+      ['Plants make glucose from light.', '- Water is split', '- Oxygen is released'].join('\n'),
     );
   });
 
@@ -89,7 +84,7 @@ describe('sectionOptions', () => {
       words: 7,
     });
     expect(opts[1]).toMatchObject({ id: 'photosynthesis', label: 'Photosynthesis', level: 1 });
-    expect(opts[1]!.words).toBe(13);
+    expect(opts[1]!.words).toBe(11);
   });
 });
 

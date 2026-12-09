@@ -26,3 +26,14 @@ export function browserLocalStore(): KeyValueStore {
     remove: (keys) => area.remove(keys),
   };
 }
+
+/** chrome.storage.sync: small, non-secret data (settings) that follows the user's Chrome profile. */
+export function browserSyncStore(): KeyValueStore {
+  const area = browser.storage.sync;
+  return {
+    get: async <T>(key: string) => (await area.get(key))[key] as T | undefined,
+    set: (key, value) => area.set({ [key]: value }),
+    getAll: () => area.get(null),
+    remove: (keys) => area.remove(keys),
+  };
+}

@@ -18,11 +18,11 @@ import type {
 } from './types';
 import { computeTermInfo, STOP_WEIGHT, UNKNOWN_WEIGHT } from './weights';
 
-/** Similarity thresholds: >= recalled counts fully, < missed counts zero, linear between. */
+/** Similarity thresholds: >= recalled counts fully, < missed counts zero, partial earns its similarity. */
 export const THRESHOLDS: Record<Strictness, { recalled: number; missed: number }> = {
-  lenient: { recalled: 0.65, missed: 0.3 },
-  normal: { recalled: 0.75, missed: 0.4 },
-  strict: { recalled: 0.85, missed: 0.5 },
+  lenient: { recalled: 0.6, missed: 0.25 },
+  normal: { recalled: 0.7, missed: 0.3 },
+  strict: { recalled: 0.85, missed: 0.45 },
 };
 
 const INTRUSION_BELOW = 0.5;
@@ -93,8 +93,7 @@ export function gradeRecall(source: string, recall: string, opts: GradeOptions =
     // A missing key term (name, number, technical word) means the idea is not fully
     // recalled even if the rest matches: credit is then capped at the raw similarity.
     const missesKeyTerm = srcIds[i]!.some((id) => info.get(id)?.key && !matched.has(id));
-    let credit =
-      sim >= th.recalled ? 1 : sim < th.missed ? 0 : (sim - th.missed) / (th.recalled - th.missed);
+    let credit = sim >= th.recalled ? 1 : sim < th.missed ? 0 : sim;
     if (missesKeyTerm) credit = Math.min(credit, sim);
     const status = sim >= th.recalled ? 'recalled' : sim >= th.missed ? 'partial' : 'missed';
     const unitWeight = [...srcF[i]!.ids.values()].reduce((a, w) => a + w, 0);

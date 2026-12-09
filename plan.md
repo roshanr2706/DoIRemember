@@ -97,7 +97,7 @@ Goal: **better than a plain diff.** A line diff punishes recalling ideas in a di
    - `trigramContainment`: share of `s`'s content-word character trigrams found in `R` (catches partial words and compounds). Containment instead of Dice, so a long recall unit isn't penalized for its length.
    - `bigramContainment`: share of `s`'s consecutive content-word pairs found in `R` (rewards keeping word order inside an idea).
 7. **Align** (`align.ts`), order-independent and greedy over all pairs by descending similarity (pairs below 0.15 ignored): a source unit may draw on up to 2 recall units (taking a second only if it adds 0.05+); a recall unit may cover `max(2, ceil(words / avgSourceUnitWords) + 1)` source units, so one long run-on paragraph can still match everything.
-8. **Classify** each source unit with strictness thresholds (`THRESHOLDS` in `grade.ts`): normal = recalled ≥ 0.75, partial ≥ 0.4, missed below; lenient 0.65/0.3; strict 0.85/0.5. **Credit** is 1 for recalled, 0 for missed, linear in between. If the unit's matched recall is missing one of its key terms, credit is capped at the raw similarity (a wrong year or name costs points even when the rest matches).
+8. **Classify** each source unit with strictness thresholds (`THRESHOLDS` in `grade.ts`): normal = recalled ≥ 0.7, partial ≥ 0.3, missed below; lenient 0.6/0.25; strict 0.85/0.45. **Credit** is 1 for recalled, 0 for missed, and the similarity itself for partial. If the unit's matched recall is missing one of its key terms, credit is capped at the raw similarity (a wrong year or name costs points even when the rest matches).
 9. **Recall side**: each recall content word is "found" if its canonical stem is anywhere in the source, else "extra". A recall unit whose content is less than 50% found (by weight) is an **intrusion** (wrong fact or outside knowledge). Intrusions lower **accuracy**, never coverage.
 10. **Missing key terms**: key terms that appear nowhere in the recall, sorted by weight, max 15, shown in their source spelling.
 11. **Word marks + diff**: per-word marks with offsets into the original texts (source: found/missing/neutral; recall: found/extra/neutral), plus an ordered token diff per source unit against its matched recall units (`lcsDiff`, LCS-based; same output as Myers at these sizes).
@@ -110,7 +110,9 @@ Goal: **better than a plain diff.** A line diff punishes recalling ideas in a di
 - **Band**: ≥ 85 `strong`, ≥ 60 `getting-there`, else `review-again`.
 - Also reported: recalled/partial/missed/intrusion counts and word counts. Time taken is tracked by the UI (M3), not the engine.
 
-Reference scores on the fixture doc (6 sentences): perfect 100, reordered 100, typos 97, run-on without punctuation 100, close paraphrase 79, first half only 42, wrong year 97, two extra sentences 98 (accuracy 0.89), off-topic 0.
+Reference scores on the fixture doc (6 sentences): perfect 100, reordered 100, typos 97, run-on without punctuation 100, close paraphrase 82, first half only 42, wrong year 97, two extra sentences 98 (accuracy 0.89), off-topic 0. A realistic half-remembered attempt with two wrong facts on the playground doc scores 37.
+
+**Headings are not graded.** `scopeText` leaves them out: they are structure, not facts, and counting them as units made real attempts score far too low.
 
 ### 3.3 Interface (pure, testable)
 
@@ -294,12 +296,16 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M3 — Overlay (cover + recall + review)
 
-- [ ] Shadow-DOM overlay over `.kix-appview-editor` with full-viewport fallback; follows resize/scroll
-- [ ] Recall view: big textarea, timer, peek counter, word count; Tab = check, Shift+Tab = back, Esc = close
-- [ ] Peek (hold the shortcut or button) temporarily hides the overlay
-- [ ] Review view: scores, per-unit source highlighting, intrusions, missing key terms, word diffs, "Try again", "Show doc"
-- [ ] Recall draft survives the overlay closing or reopening (until graded or reset)
-- [ ] Opaque and blur cover styles
+- [x] Shadow-DOM overlay over `.kix-appview-editor` with full-viewport fallback; follows resize/scroll
+  - note: `src/lib/overlay/overlay.ts`. Keyboard/clipboard events are stopped at the cover so Docs never sees them. **Not yet tried on real Docs**: check placement and whether Docs steals focus back (M7).
+- [x] Recall view: big textarea, timer, peek counter, word count; Tab = check, Shift+Tab = back, Esc = close
+  - note: also Ctrl/Cmd+Enter = check (needed when Tab is set to insert a tab). The header has a scope picker and a reload button, so the overlay works on its own before the side panel exists.
+- [x] Peek (hold the shortcut or button) temporarily hides the overlay
+  - note: hold the button (pointer or Space/Enter). `chrome.commands` has no key-up, so the keyboard shortcut will be a timed peek (`session.peekFor`, 2.5 s), wired in M4.
+- [x] Review view: scores, per-unit source highlighting, intrusions, missing key terms, word diffs, "Try again", "Show doc"
+- [x] Recall draft survives the overlay closing or reopening (until graded or reset)
+  - note: saved per doc + scope in `storage.local` (debounced, and on `pagehide`), so it also survives a tab reload. Each graded attempt is saved to history (`src/lib/storage/history.ts`); the history list UI is still M5.
+- [x] Opaque and blur cover styles
 
 ### M4 — Background, commands, messaging
 
@@ -314,6 +320,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] Controls (start / peek / check / reset)
 - [ ] Settings form persisted to `chrome.storage.sync`
 - [ ] History list (per doc + scope) from `chrome.storage.local`; click to view a past review
+  - note: attempts are already recorded by `RecallSession.check()` via `addAttempt` (M3); this item is the list UI and re-grading a past attempt.
 
 ### M6 — AI check (optional)
 
@@ -361,4 +368,6 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: Export endpoint over Docs API/OAuth (no OAuth = easier install). WXT + TS + Vitest. Vanilla DOM UI. Local idea-unit grading first; AI optional via the user's own Anthropic key, default model `claude-opus-5-5`.
 - 2026-12-08: M1 grading refinements (see §3): containment instead of Dice; length-proportional recall-unit capacity (handles run-on recall); fuzzy matching only for 5+ letter words with the same first letter, never numbers; credit curve with thresholds; overall = coverage × (0.8 + 0.2 × accuracy) instead of a weighted sum; missing key term caps a unit's credit; irregular-form table in the stemmer.
 - 2026-12-08: M2 doc model: sections keyed by heading slug (dupes get `-2`), text before the first heading is an `intro` section; list items become `- ` lines and table rows `cell; cell` lines; comments and footnotes dropped. A section's scope includes its subsections but not its own heading. Export cache: 10 min TTL in `storage.local`, pruned after a day; pasted text wins until Refresh.
+- 2026-12-08: M3 grading recalibration after trying a realistic attempt in the playground (it scored 15 for roughly half the ideas): headings removed from the graded text, partial credit = similarity instead of a linear remap, normal thresholds 0.7/0.3 (lenient 0.6/0.25, strict 0.85/0.45). Same attempt now scores 37; all fixture invariants still hold.
+- 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

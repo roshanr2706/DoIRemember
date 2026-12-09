@@ -5,5 +5,5 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": [".wxt/wxt.d.ts", "src/**/*", "tests/**/*", "*.config.ts"]
+  "include": [".wxt/wxt.d.ts", "src/**/*", "tests/**/*", "playground/**/*", "*.config.ts"]
 }

@@ -1,0 +1,29 @@
+{
+  "name": "doiremember",
+  "description": "Active recall for Google Docs: cover the doc, type what you remember, get graded.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "3.10.2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2",
+    "wxt": "0.21.5"
+  }
+}

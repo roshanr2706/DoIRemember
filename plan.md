@@ -26,14 +26,15 @@ A Chrome extension for active recall on Google Docs. You read a doc, hide it, ty
 
 ### Modes
 
-| Mode | Doc visible? | What's shown |
-|---|---|---|
-| `off` | yes | nothing injected (only a small floating "Recall" pill, which can be turned off) |
-| `recall` | **no** (covered) | overlay + recall textarea + timer + peek count |
-| `peek` | yes, temporarily | overlay hidden while the key or button is held |
-| `review` | no (covered by results) | grading results; buttons: "Try again", "Show doc", "Close" |
+| Mode     | Doc visible?            | What's shown                                                                    |
+| -------- | ----------------------- | ------------------------------------------------------------------------------- |
+| `off`    | yes                     | nothing injected (only a small floating "Recall" pill, which can be turned off) |
+| `recall` | **no** (covered)        | overlay + recall textarea + timer + peek count                                  |
+| `peek`   | yes, temporarily        | overlay hidden while the key or button is held                                  |
+| `review` | no (covered by results) | grading results; buttons: "Try again", "Show doc", "Close"                      |
 
 About **Tab as the toggle** (as suggested): Google Docs catches most keystrokes inside its own hidden iframe, so a page-level Tab listener is unreliable and would break indenting in Docs. Instead:
+
 - The global toggle is a `chrome.commands` shortcut (works no matter where focus is; the user can rebind it at `chrome://extensions/shortcuts`).
 - **Inside our recall textarea**, Tab is ours: `Tab` = check/grade, `Shift+Tab` = back to recall from review. A setting can change Tab to insert a tab character instead.
 
@@ -42,21 +43,24 @@ About **Tab as the toggle** (as suggested): Google Docs catches most keystrokes 
 ## 2. Key technical decisions
 
 ### 2.1 Getting the doc text (Docs renders on canvas)
+
 Google Docs draws text on a `<canvas>`, so the text is **not** in the DOM. Options considered:
 
-| Option | Verdict |
-|---|---|
-| Scrape the DOM | No: canvas rendering, and the internal DOM changes often |
-| Google Docs API + OAuth | No for v1: needs a Cloud project, OAuth consent and app verification, which makes install harder (the opposite of the goal) |
-| **Export endpoint** `https://docs.google.com/document/d/<ID>/export?format=html` fetched **from the content script** (same origin, so the user's cookies work) | **Yes.** No OAuth, works for any doc the user can view. HTML keeps the headings, so we can build sections |
-| Fallback: "Paste source text" box in the side panel | **Yes**, for docs where export is blocked (owner disabled download/copy) or for non-Docs use |
+| Option                                                                                                                                                         | Verdict                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Scrape the DOM                                                                                                                                                 | No: canvas rendering, and the internal DOM changes often                                                                    |
+| Google Docs API + OAuth                                                                                                                                        | No for v1: needs a Cloud project, OAuth consent and app verification, which makes install harder (the opposite of the goal) |
+| **Export endpoint** `https://docs.google.com/document/d/<ID>/export?format=html` fetched **from the content script** (same origin, so the user's cookies work) | **Yes.** No OAuth, works for any doc the user can view. HTML keeps the headings, so we can build sections                   |
+| Fallback: "Paste source text" box in the side panel                                                                                                            | **Yes**, for docs where export is blocked (owner disabled download/copy) or for non-Docs use                                |
 
 Parse the exported HTML with `DOMParser` into a `DocModel { title, sections: [{ id, heading, level, paragraphs: string[] }] }`. Strip inline styles, images and comments. Cache it per doc ID with a short TTL and a "Refresh" button.
 
 ### 2.2 Covering the doc
+
 Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS can't leak in and ours can't leak out). Position it over the editor area (`.kix-appview-editor`, falling back to the whole viewport below the toolbar). Keep it in place with a `ResizeObserver` and on window resize. Opaque background by default, with an optional "blur" style in settings. Keep the overlay working if the selectors change: **fall back to covering the full viewport**.
 
 ### 2.3 Stack
+
 - **WXT** (Vite-based MV3 framework): built-in entrypoints for side panel, content script and background, plus HMR and zip packaging for the Chrome Web Store.
 - **TypeScript** (strict). **Vanilla DOM + small helpers** for the UI. No React, to keep the bundle small and the code easy for agents to follow. (Preact is allowed later if the UI gets complex. Record that decision here if so.)
 - **Vitest** for unit tests (the grading engine is pure TS and fully tested).
@@ -64,11 +68,13 @@ Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS c
 - Package manager: **pnpm** (npm works too; scripts must work with both).
 
 ### 2.4 Permissions (keep them small for easy install and store review)
+
 - `sidePanel`, `storage`, `activeTab`
 - `host_permissions`: `https://docs.google.com/*`, plus `https://api.deepseek.com/*` as an **optional** host permission requested only when the user turns on AI check
 - Content script matches: `https://docs.google.com/document/*`
 
 ### 2.5 Storage
+
 - `chrome.storage.sync`: settings (no secrets)
 - `chrome.storage.local`: API key (never synced, never logged), attempt history, doc cache
 
@@ -79,6 +85,7 @@ Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS c
 Goal: **better than a plain diff.** A line diff punishes recalling ideas in a different order, rewording, and small typos. Active recall cares about **which ideas were recalled**, so we grade by idea, ignore order, and allow for fuzzy wording.
 
 ### 3.1 Pipeline
+
 1. **Normalize** (both texts): Unicode NFKC, lowercase, normalize quotes and dashes, collapse whitespace, strip most punctuation (keep decimal points and `%`), number words to digits for 0–20 ("three" becomes "3"), expand common contractions.
 2. **Tokenize** into words, then **stem** (a small Porter-style stemmer: `running`, `runs`, `ran`… at least `-ing/-ed/-s/-es/-ly`).
 3. **Segment into units** ("idea units"): split the source into sentences (abbreviation-aware: `e.g.`, `Dr.`, `U.S.`), and split long sentences (> 30 tokens) at `;`, `:` and clause commas. Bullet or list items are units of their own. Segment the recall text the same way.
@@ -87,28 +94,32 @@ Goal: **better than a plain diff.** A line diff punishes recalling ideas in a di
    `sim(s, r) = 0.6 · weightedTokenRecall(s ← r) + 0.25 · charTrigramDice(s, r) + 0.15 · bigramOverlap(s, r)`
    - `weightedTokenRecall`: the share of `s`'s key-term weight found in `r`. A token counts as found if stems are equal **or** the Damerau-Levenshtein distance is ≤ 1 (≤ 2 for tokens of length ≥ 8). This forgives typos.
    - `charTrigramDice`: catches partial words and compound differences.
-   - `bigramOverlap`: rewards keeping word order *inside* an idea.
-   Then do a greedy (or Hungarian, if cheap enough) **one-to-many** assignment: a recall unit may cover up to 2 source units (people merge sentences), and a source unit may be covered by up to 2 recall units (people split them).
+   - `bigramOverlap`: rewards keeping word order _inside_ an idea.
+     Then do a greedy (or Hungarian, if cheap enough) **one-to-many** assignment: a recall unit may cover up to 2 source units (people merge sentences), and a source unit may be covered by up to 2 recall units (people split them).
 6. **Classify** each source unit: `recalled` (sim ≥ 0.75), `partial` (0.4–0.75), `missed` (< 0.4). Thresholds live in settings ("Strictness: lenient / normal / strict").
 7. **Intrusions**: recall units with best sim < 0.3 to any source unit are **extra** (could be wrong facts or outside knowledge). They are shown, but they only count against **accuracy**, not coverage.
 8. **Key-term check**: list the source key terms that are missing from the whole recall text (for example, a missed number or name even though the sentence was mostly right).
 9. **Word-level diff** for each matched pair: token-level LCS (Myers) on normalized tokens, mapped back to the original text for display (green = matched, red strikethrough = missing from recall, amber = extra or changed).
 
 ### 3.2 Scores
+
 - **Coverage** = Σ over source units of (unit weight × unit sim, capped at 1) / Σ unit weights. Unit weight = the unit's total key-term weight.
 - **Accuracy (precision)** = 1 − (intrusion weight / total recall weight).
 - **Overall** = `0.8 · coverage + 0.2 · accuracy − peekPenalty` (2 pts per peek, capped at 20), shown as 0–100 with a letter-like band (e.g., "Strong / Getting there / Review again").
 - Also report: units recalled/partial/missed counts, key terms missed, time taken.
 
 ### 3.3 Interface (pure, testable)
+
 ```ts
 gradeRecall(source: string, recall: string, opts?: GradeOptions): GradeResult
 // GradeResult = { overall, coverage, accuracy, units: SourceUnitResult[], intrusions: RecallUnit[],
 //                 missingKeyTerms: string[], pairs: AlignedPair[], stats }
 ```
+
 Lives in `src/lib/grading/` with **no DOM or chrome APIs**, so it runs in Vitest and in any context.
 
 ### 3.4 Test corpus
+
 `tests/fixtures/` has hand-made `(source, recall, expectedBand)` cases: a perfect copy, a reordered copy, paraphrases, typos, a half recall, a confident wrong recall, lists, numbers and dates, and a very short doc. Tests check bands and invariants (reordering doesn't change coverage much, typos lose ≤ 5 pts, an empty recall scores 0, a perfect copy scores ≥ 98).
 
 ---
@@ -131,6 +142,7 @@ Lives in `src/lib/grading/` with **no DOM or chrome APIs**, so it runs in Vitest
 ### 4.1 Prompt (v1, stored in `src/lib/ai/prompt.ts`)
 
 **System:**
+
 ```
 You are a precise, encouraging study coach grading an active-recall attempt.
 The student read SOURCE, then wrote RECALL from memory without looking.
@@ -161,6 +173,7 @@ Respond with a single JSON object only, no markdown and no text outside it, in e
 ```
 
 **User:**
+
 ```
 <source>
 {{source}}
@@ -176,11 +189,19 @@ Detail level: {{brief|detailed}}
 ```
 
 **Output schema (validated in code with a type guard after `JSON.parse`):**
+
 ```json
 {
   "score": "integer 0-100, meaning-based recall score",
   "summary": "1-2 sentences on how the attempt went",
-  "ideas": [{ "idea": "short label", "status": "recalled|partial|missed", "importance": "high|medium|low", "note": "what was missing, if partial/missed" }],
+  "ideas": [
+    {
+      "idea": "short label",
+      "status": "recalled|partial|missed",
+      "importance": "high|medium|low",
+      "note": "what was missing, if partial/missed"
+    }
+  ],
   "errors": [{ "recall_quote": "string", "source_quote": "string", "explanation": "string" }],
   "extras": ["string"],
   "study_tip": "one concrete suggestion for the next attempt"
@@ -192,6 +213,7 @@ Detail level: {{brief|detailed}}
 ## 5. Side panel (settings + control center)
 
 Sections:
+
 1. **Current doc**: title, scope picker (Whole doc / section dropdown from headings), "Refresh text", "Paste source instead" fallback.
 2. **Controls**: Start recall, Peek, Check, Reset. Shows the current shortcut with a link to `chrome://extensions/shortcuts`.
 3. **Grading**: strictness (lenient/normal/strict), peek penalty on/off, Tab behaviour (check vs insert tab), cover style (opaque/blur), show the floating pill.
@@ -235,13 +257,15 @@ DoIRemember/
 Check items off as they are finished (in the same commit). Each milestone ends with `pnpm test` and `pnpm build` passing.
 
 ### M0 — Project setup
+
 - [x] Write `plan.md` and `AGENTS.md`
 - [x] `git init`, `.gitignore`, first commit, private GitHub repo, push
-- [ ] Scaffold WXT + TypeScript (strict) + Vitest; `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm zip` scripts
-- [ ] Manifest: name, icons (placeholder), permissions from §2.4, side panel set to open on action click
-- [ ] ESLint + Prettier (minimal config) and a `pnpm check` script (typecheck + lint + test)
+- [x] Scaffold WXT + TypeScript (strict) + Vitest; `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm zip` scripts
+- [x] Manifest: name, icons (placeholder), permissions from §2.4, side panel set to open on action click
+- [x] ESLint + Prettier (minimal config) and a `pnpm check` script (typecheck + lint + test)
 
 ### M1 — Grading engine (pure TS, test-first)
+
 - [ ] `normalize` + `tokenize` + tests
 - [ ] Light stemmer + tests
 - [ ] Sentence/unit segmentation (abbreviation- and list-aware) + tests
@@ -252,6 +276,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] `gradeRecall` with scores and classification + fixture-corpus tests (§3.4 invariants)
 
 ### M2 — Doc text extraction
+
 - [ ] Parse doc ID from URL (incl. `/u/0/`, `/edit`, `?tab=` variants) + tests
 - [ ] Fetch `export?format=html` from the content script; handle 401/403 (no access / download disabled) with a clear message
 - [ ] Parse export HTML → `DocModel` with sections by heading + tests (fixture HTML)
@@ -259,6 +284,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] "Paste source" fallback path
 
 ### M3 — Overlay (cover + recall + review)
+
 - [ ] Shadow-DOM overlay over `.kix-appview-editor` with full-viewport fallback; follows resize/scroll
 - [ ] Recall view: big textarea, timer, peek counter, word count; Tab = check, Shift+Tab = back, Esc = close
 - [ ] Peek (hold the shortcut or button) temporarily hides the overlay
@@ -267,11 +293,13 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] Opaque and blur cover styles
 
 ### M4 — Background, commands, messaging
+
 - [ ] Typed message contracts (`messaging.ts`)
 - [ ] `chrome.commands`: toggle recall (`Alt+Shift+R`), peek (`Alt+Shift+P`)
 - [ ] Background routes commands to the active Docs tab; ignores non-Docs tabs gracefully
 
 ### M5 — Side panel
+
 - [ ] Panel shell + styles (clean, readable, works in light and dark)
 - [ ] Current doc + scope picker wired to the content script
 - [ ] Controls (start / peek / check / reset)
@@ -279,6 +307,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] History list (per doc + scope) from `chrome.storage.local`; click to view a past review
 
 ### M6 — AI check (optional)
+
 - [ ] Settings: toggle, DeepSeek key (local only), test key, detail level, privacy note
 - [ ] Optional host permission request for `api.deepseek.com` when enabling
 - [ ] Background DeepSeek client (`fetch`, `deepseek-flash`, JSON mode) with the §4.1 prompt, schema validation, one retry on empty/invalid JSON, status-based error messages, timeout
@@ -286,6 +315,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] Unit tests for prompt building, response validation and error mapping (`fetch` mocked)
 
 ### M7 — Polish & ship
+
 - [ ] Manual test pass on real Docs (long doc, doc with tabs, view-only doc, download-disabled doc)
 - [ ] Accessibility: focus handling, ARIA labels, keyboard-only flow
 - [ ] Real icons + store screenshots
@@ -293,6 +323,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] `pnpm zip` → Chrome Web Store submission checklist (privacy policy, permission justifications)
 
 ### Later / nice to have
+
 - [ ] Spaced repetition: suggest which sections to review next based on history
 - [ ] Recall by voice (Web Speech API)
 - [ ] Cloze mode: hide only key terms instead of the whole doc
@@ -303,18 +334,19 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ## 8. Risks & mitigations
 
-| Risk | Mitigation |
-|---|---|
-| Docs DOM selectors change | Only one selector is used (for overlay placement), with a full-viewport fallback. Text comes from the export endpoint, not the DOM |
-| Export blocked (download/copy disabled by the owner) | Clear message + "Paste source" fallback |
-| Huge docs → slow grading | Scope to a section; alignment is O(S·R) on units (fine for a few hundred units); show a warning above ~20k words |
-| API key exposure | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.deepseek.com` |
-| DeepSeek renames or retires the model | Model name is one constant; errors from an unknown model show a clear message |
-| Tab conflicts with Docs | Tab is handled only inside our own textarea; the global toggle uses `chrome.commands` |
-| MV3 service worker sleeps mid-request | AI call is a single request; on failure, show a retry button |
+| Risk                                                 | Mitigation                                                                                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Docs DOM selectors change                            | Only one selector is used (for overlay placement), with a full-viewport fallback. Text comes from the export endpoint, not the DOM |
+| Export blocked (download/copy disabled by the owner) | Clear message + "Paste source" fallback                                                                                            |
+| Huge docs → slow grading                             | Scope to a section; alignment is O(S·R) on units (fine for a few hundred units); show a warning above ~20k words                   |
+| API key exposure                                     | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.deepseek.com`       |
+| DeepSeek renames or retires the model                | Model name is one constant; errors from an unknown model show a clear message                                                      |
+| Tab conflicts with Docs                              | Tab is handled only inside our own textarea; the global toggle uses `chrome.commands`                                              |
+| MV3 service worker sleeps mid-request                | AI call is a single request; on failure, show a retry button                                                                       |
 
 ---
 
 ## 9. Decision log
+
 - 2026-12-08: Export endpoint over Docs API/OAuth (no OAuth = easier install). WXT + TS + Vitest. Vanilla DOM UI. Local idea-unit grading first; AI optional via the user's own Anthropic key, default model `claude-opus-5-5`.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

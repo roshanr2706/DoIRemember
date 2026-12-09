@@ -84,43 +84,48 @@ Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS c
 
 Goal: **better than a plain diff.** A line diff punishes recalling ideas in a different order, rewording, and small typos. Active recall cares about **which ideas were recalled**, so we grade by idea, ignore order, and allow for fuzzy wording.
 
-### 3.1 Pipeline
+### 3.1 Pipeline (as built; code in `src/lib/grading/`)
 
-1. **Normalize** (both texts): Unicode NFKC, lowercase, normalize quotes and dashes, collapse whitespace, strip most punctuation (keep decimal points and `%`), number words to digits for 0–20 ("three" becomes "3"), expand common contractions.
-2. **Tokenize** into words, then **stem** (a small Porter-style stemmer: `running`, `runs`, `ran`… at least `-ing/-ed/-s/-es/-ly`).
-3. **Segment into units** ("idea units"): split the source into sentences (abbreviation-aware: `e.g.`, `Dr.`, `U.S.`), and split long sentences (> 30 tokens) at `;`, `:` and clause commas. Bullet or list items are units of their own. Segment the recall text the same way.
-4. **Weight terms**: inside the chosen scope, compute IDF-style weights over the source units. Stopwords get about 0.1 weight. Numbers, capitalized terms in the original source (proper nouns) and rare terms get boosted (×1.5). These are the **key terms**.
-5. **Match units** (order-independent): for each source unit `s` and recall unit `r`, compute
-   `sim(s, r) = 0.6 · weightedTokenRecall(s ← r) + 0.25 · charTrigramDice(s, r) + 0.15 · bigramOverlap(s, r)`
-   - `weightedTokenRecall`: the share of `s`'s key-term weight found in `r`. A token counts as found if stems are equal **or** the Damerau-Levenshtein distance is ≤ 1 (≤ 2 for tokens of length ≥ 8). This forgives typos.
-   - `charTrigramDice`: catches partial words and compound differences.
-   - `bigramOverlap`: rewards keeping word order _inside_ an idea.
-     Then do a greedy (or Hungarian, if cheap enough) **one-to-many** assignment: a recall unit may cover up to 2 source units (people merge sentences), and a source unit may be covered by up to 2 recall units (people split them).
-6. **Classify** each source unit: `recalled` (sim ≥ 0.75), `partial` (0.4–0.75), `missed` (< 0.4). Thresholds live in settings ("Strictness: lenient / normal / strict").
-7. **Intrusions**: recall units with best sim < 0.3 to any source unit are **extra** (could be wrong facts or outside knowledge). They are shown, but they only count against **accuracy**, not coverage.
-8. **Key-term check**: list the source key terms that are missing from the whole recall text (for example, a missed number or name even though the sentence was mostly right).
-9. **Word-level diff** for each matched pair: token-level LCS (Myers) on normalized tokens, mapped back to the original text for display (green = matched, red strikethrough = missing from recall, amber = extra or changed).
+1. **Tokenize** (`normalize.ts`) on the original text so every token keeps its offsets: NFKC, lowercase, curly quotes → straight, contractions expanded (`don't` → `do not`, possessive `'s` dropped), number words to digits (`three` → `3`, tens up to `thousand`), decimals/thousands/percents kept as one number token (`3,000` → `3000`). Hyphens split words. Stopwords are flagged.
+2. **Stem** (`stem.ts`): a light stemmer (plural, `-ed`, `-ing`, `-ly`, silent e) plus a table of irregular plurals and past forms (`leaves` → `leaf`, `ran` → `run`, `took` → `take`). Stopwords and numbers are not stemmed.
+3. **Segment into idea units** (`segment.ts`): every line and bullet item is a unit (markers stripped); lines split into sentences (abbreviation-, initial- and decimal-aware; lowercase sentence starts allowed because typed recall is sloppy); sentences over 30 words are cut at `;`/`:` and then commas. Recall text is segmented the same way.
+4. **Weight terms** (`weights.ts`): IDF-style over the source units. Stopwords 0.1; terms in every unit ~0.5; terms in one unit 1.0; numbers and proper nouns/acronyms (capitalized but not unit-initial, or ALL CAPS) ×1.5. **Key terms** = boosted terms + words with stems of 7+ letters. Recall-only words weigh 1.
+5. **Typo tolerance** (`fuzzy.ts`, `makeCanonicalizer`): each recall stem is mapped to a source stem if equal, or else within OSA (Damerau-Levenshtein) distance 1 (2 for 8+ letters), only for words of 5+ letters that share a first letter. Numbers must match exactly (1945 ≠ 1946).
+6. **Similarity** (`similarity.ts`), recall-oriented ("how much of source unit `s` is in recall units `R`"):
+   `sim(s, R) = 0.6 · weightedTokenRecall + 0.25 · trigramContainment + 0.15 · bigramContainment`
+   - `weightedTokenRecall`: share of `s`'s term weight found in `R`.
+   - `trigramContainment`: share of `s`'s content-word character trigrams found in `R` (catches partial words and compounds). Containment instead of Dice, so a long recall unit isn't penalized for its length.
+   - `bigramContainment`: share of `s`'s consecutive content-word pairs found in `R` (rewards keeping word order inside an idea).
+7. **Align** (`align.ts`), order-independent and greedy over all pairs by descending similarity (pairs below 0.15 ignored): a source unit may draw on up to 2 recall units (taking a second only if it adds 0.05+); a recall unit may cover `max(2, ceil(words / avgSourceUnitWords) + 1)` source units, so one long run-on paragraph can still match everything.
+8. **Classify** each source unit with strictness thresholds (`THRESHOLDS` in `grade.ts`): normal = recalled ≥ 0.75, partial ≥ 0.4, missed below; lenient 0.65/0.3; strict 0.85/0.5. **Credit** is 1 for recalled, 0 for missed, linear in between. If the unit's matched recall is missing one of its key terms, credit is capped at the raw similarity (a wrong year or name costs points even when the rest matches).
+9. **Recall side**: each recall content word is "found" if its canonical stem is anywhere in the source, else "extra". A recall unit whose content is less than 50% found (by weight) is an **intrusion** (wrong fact or outside knowledge). Intrusions lower **accuracy**, never coverage.
+10. **Missing key terms**: key terms that appear nowhere in the recall, sorted by weight, max 15, shown in their source spelling.
+11. **Word marks + diff**: per-word marks with offsets into the original texts (source: found/missing/neutral; recall: found/extra/neutral), plus an ordered token diff per source unit against its matched recall units (`lcsDiff`, LCS-based; same output as Myers at these sizes).
 
 ### 3.2 Scores
 
-- **Coverage** = Σ over source units of (unit weight × unit sim, capped at 1) / Σ unit weights. Unit weight = the unit's total key-term weight.
-- **Accuracy (precision)** = 1 − (intrusion weight / total recall weight).
-- **Overall** = `0.8 · coverage + 0.2 · accuracy − peekPenalty` (2 pts per peek, capped at 20), shown as 0–100 with a letter-like band (e.g., "Strong / Getting there / Review again").
-- Also report: units recalled/partial/missed counts, key terms missed, time taken.
+- **Coverage** = Σ (unit weight × unit credit) / Σ unit weights, where unit weight = sum of the unit's term weights.
+- **Accuracy** = found recall weight / total recall content weight (1 if the recall has no content words).
+- **Overall** = `round(100 · coverage · (0.8 + 0.2 · accuracy)) − peekPenalty` (2 pts per peek, max 20), clamped to 0–100. Accuracy multiplies coverage so a near-empty but accurate recall can't score well. An empty recall is 0 with band `empty`.
+- **Band**: ≥ 85 `strong`, ≥ 60 `getting-there`, else `review-again`.
+- Also reported: recalled/partial/missed/intrusion counts and word counts. Time taken is tracked by the UI (M3), not the engine.
+
+Reference scores on the fixture doc (6 sentences): perfect 100, reordered 100, typos 97, run-on without punctuation 100, close paraphrase 79, first half only 42, wrong year 97, two extra sentences 98 (accuracy 0.89), off-topic 0.
 
 ### 3.3 Interface (pure, testable)
 
 ```ts
 gradeRecall(source: string, recall: string, opts?: GradeOptions): GradeResult
-// GradeResult = { overall, coverage, accuracy, units: SourceUnitResult[], intrusions: RecallUnit[],
-//                 missingKeyTerms: string[], pairs: AlignedPair[], stats }
+// GradeOptions = { strictness?: 'lenient'|'normal'|'strict'; peeks?: number; peekPenalty?: boolean }
+// GradeResult  = { overall, coverage, accuracy, band, peekPenalty, sourceUnits, recallUnits,
+//                  missingKeyTerms, stats }  (full types in src/lib/grading/types.ts)
 ```
 
-Lives in `src/lib/grading/` with **no DOM or chrome APIs**, so it runs in Vitest and in any context.
+Import from `src/lib/grading` (the `index.ts` barrel). **No DOM or chrome APIs** in this folder, so it runs in Vitest and in any context. Grades a 5,000-word doc against a 2,500-word recall in under a second.
 
 ### 3.4 Test corpus
 
-`tests/fixtures/` has hand-made `(source, recall, expectedBand)` cases: a perfect copy, a reordered copy, paraphrases, typos, a half recall, a confident wrong recall, lists, numbers and dates, and a very short doc. Tests check bands and invariants (reordering doesn't change coverage much, typos lose ≤ 5 pts, an empty recall scores 0, a perfect copy scores ≥ 98).
+`tests/fixtures/photosynthesis.ts` has original source text plus recall variants: perfect copy, reordered, typos, run-on, paraphrase, half, off-topic, wrong year, extra sentences, and a bulleted list recalled out of order. `tests/grading/grade.test.ts` checks the invariants: perfect ≥ 98, reordering costs ≤ 3 pts, typos cost ≤ 5 pts, empty = 0, off-topic ≤ 15, half recall 30–65, wrong numbers flagged, extras lower accuracy only, peek penalty, strictness ordering, and that every offset points at real text. `perf.test.ts` guards speed.
 
 ---
 
@@ -269,11 +274,11 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [x] `normalize` + `tokenize` + tests
 - [x] Light stemmer + tests
 - [x] Sentence/unit segmentation (abbreviation- and list-aware) + tests
-- [ ] Term weighting (IDF-ish, stopwords, key-term boosts) + tests
-- [ ] Similarity measures (weighted token recall with typo tolerance, char-trigram Dice, bigram overlap) + tests
-- [ ] Unit alignment (order-independent, many-to-one) + tests
-- [ ] Token-level Myers diff mapped back to original text + tests
-- [ ] `gradeRecall` with scores and classification + fixture-corpus tests (§3.4 invariants)
+- [x] Term weighting (IDF-ish, stopwords, key-term boosts) + tests
+- [x] Similarity measures (weighted token recall with typo tolerance, char-trigram Dice, bigram overlap) + tests
+- [x] Unit alignment (order-independent, many-to-one) + tests
+- [x] Token-level Myers diff mapped back to original text + tests
+- [x] `gradeRecall` with scores and classification + fixture-corpus tests (§3.4 invariants)
 
 ### M2 — Doc text extraction
 
@@ -349,4 +354,5 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 ## 9. Decision log
 
 - 2026-12-08: Export endpoint over Docs API/OAuth (no OAuth = easier install). WXT + TS + Vitest. Vanilla DOM UI. Local idea-unit grading first; AI optional via the user's own Anthropic key, default model `claude-opus-5-5`.
+- 2026-12-08: M1 grading refinements (see §3): containment instead of Dice; length-proportional recall-unit capacity (handles run-on recall); fuzzy matching only for 5+ letter words with the same first letter, never numbers; credit curve with thresholds; overall = coverage × (0.8 + 0.2 × accuracy) instead of a weighted sum; missing key term caps a unit's credit; irregular-form table in the stemmer.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

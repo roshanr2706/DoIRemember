@@ -15,6 +15,13 @@ describe('stem', () => {
     expect(same('absorb', 'absorbs', 'absorbed')).toBe(true);
   });
 
+  it('maps irregular plurals and past forms', () => {
+    expect(same('leaf', 'leaves')).toBe(true);
+    expect(same('run', 'ran')).toBe(true);
+    expect(same('take', 'took', 'taken', 'takes')).toBe(true);
+    expect(same('child', 'children')).toBe(true);
+  });
+
   it('leaves short words, numbers and -ss/-us/-is endings alone', () => {
     expect(stem('is')).toBe('is');
     expect(stem('this')).toBe('this');

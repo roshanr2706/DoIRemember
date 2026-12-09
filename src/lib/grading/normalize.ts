@@ -110,7 +110,7 @@ export function tokenize(text: string): Token[] {
       out.push({
         raw,
         norm,
-        stem: isNumber ? norm : stem(norm),
+        stem: isNumber || STOPWORDS.has(norm) ? norm : stem(norm),
         start,
         end,
         isNumber,

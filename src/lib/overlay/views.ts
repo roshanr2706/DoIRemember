@@ -2,6 +2,7 @@ import { countWords } from '../grading/normalize';
 import type { Band, GradeResult, SourceUnitResult, UnitStatus } from '../grading/types';
 import type { Settings } from '../storage/settings';
 import { formatTime, h, pct, plural, renderMarked } from './dom';
+import { AUTO_SCOPE, AUTO_SCOPE_LABEL } from './scope';
 import type { RecallSession } from './session';
 
 const BAND_LABEL: Record<Band, string> = {
@@ -64,6 +65,7 @@ function scopeSelect(session: RecallSession): HTMLSelectElement {
       onchange: (e: Event) => void session.setScope((e.target as HTMLSelectElement).value || null),
     },
     h('option', { value: '', text: 'Whole doc' }),
+    h('option', { value: AUTO_SCOPE, text: `${AUTO_SCOPE_LABEL} (auto)` }),
     st.sections.map((o) =>
       h('option', {
         value: o.id,
@@ -88,7 +90,12 @@ export function recallView(session: RecallSession, settings: Settings): RecallVi
   const timer = h('span', { title: 'Time', text: formatTime(session.elapsedMs) });
   const words = h('span', { text: plural(countWords(st.draft), 'word') });
   const peeks = h('span', { text: plural(st.peeks, 'peek') });
-  const what = session.scopeLabel === 'Whole doc' ? 'this doc' : `"${session.scopeLabel}"`;
+  const what =
+    st.scopeId === null
+      ? 'this doc'
+      : st.scopeId === AUTO_SCOPE
+        ? 'any part of this doc'
+        : `"${session.scopeLabel}"`;
   const textarea = h('textarea', {
     class: 'dir-recall',
     placeholder: `Type everything you remember from ${what}…`,
@@ -197,6 +204,9 @@ export function reviewView(session: RecallSession, result: GradeResult): HTMLEle
         `${s.recalled} recalled · ${s.partial} partly · ${s.missed} missed`,
         s.intrusions ? ` · ${plural(s.intrusions, 'line')} not in the doc` : '',
       ),
+      session.detectedNote
+        ? h('p', { class: 'dir-muted dir-detected', text: session.detectedNote })
+        : null,
     ),
     h(
       'div',

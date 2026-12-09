@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LoadedDoc } from '../../src/lib/docs/docCache';
 import { DocLoadError } from '../../src/lib/docs/exportFetch';
 import { docModelFromText } from '../../src/lib/docs/parseExport';
-import { RecallSession, type SessionDeps } from '../../src/lib/overlay/session';
+import {
+  AUTO_SCOPE,
+  AUTO_SCOPE_LABEL,
+  RecallSession,
+  type SessionDeps,
+} from '../../src/lib/overlay/session';
 import { listAttempts } from '../../src/lib/storage/history';
 import { DEFAULT_SETTINGS } from '../../src/lib/storage/settings';
 import { memoryStore } from '../../src/lib/storage/store';
@@ -268,5 +273,50 @@ describe('RecallSession', () => {
     await session.open();
     expect(modes).toContain('loading');
     expect(modes.at(-1)).toBe('recall');
+  });
+});
+
+describe('RecallSession auto scope (part I wrote about)', () => {
+  const LONG =
+    '# Cells\nCells are the basic unit of life. Every cell has a membrane around it.\n' +
+    '# Energy\nMitochondria make ATP for the cell.\nPlants also have chloroplasts that capture light.\n' +
+    '# History\nRobert Hooke named cells in 1665 after looking at cork.';
+
+  it('grades only the passage the recall is about and labels it', async () => {
+    const { session, store } = setup({ loadDoc: vi.fn(async () => loaded(LONG)) });
+    await session.open();
+    await session.setScope(AUTO_SCOPE);
+    session.setDraft('Mitochondria make ATP for the cell.');
+    const result = (await session.check())!;
+    expect(session.state.detected).toMatchObject({ firstLine: 1, lastLine: 1, totalLines: 4 });
+    expect(session.sourceText()).toBe('Mitochondria make ATP for the cell.');
+    expect(result.overall).toBeGreaterThanOrEqual(95);
+    expect(session.detectedNote).toBe('Graded against paragraph 2 of 4.');
+    const [attempt] = await listAttempts(store, 'doc1');
+    expect(attempt).toMatchObject({ scopeId: AUTO_SCOPE, scopeLabel: AUTO_SCOPE_LABEL });
+
+    // Re-showing that attempt finds the same passage again.
+    await session.tryAgain();
+    await session.showAttempt(attempt!);
+    expect(session.sourceText()).toBe('Mitochondria make ATP for the cell.');
+  });
+
+  it('falls back to the whole doc when nothing matches', async () => {
+    const { session } = setup({ loadDoc: vi.fn(async () => loaded(LONG)) });
+    await session.open();
+    await session.setScope(AUTO_SCOPE);
+    session.setDraft('The French Revolution started in Paris.');
+    await session.check();
+    expect(session.state.detected).toBeNull();
+    expect(session.sourceText()).toContain('Robert Hooke');
+    expect(session.detectedNote).toMatch(/whole doc/);
+  });
+
+  it('keeps the auto scope across a doc reload', async () => {
+    const { session } = setup({ loadDoc: vi.fn(async () => loaded(LONG)) });
+    await session.open();
+    await session.setScope(AUTO_SCOPE);
+    await session.refresh();
+    expect(session.state.scopeId).toBe(AUTO_SCOPE);
   });
 });

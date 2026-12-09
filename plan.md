@@ -114,6 +114,8 @@ Reference scores on the fixture doc (6 sentences): perfect 100, reordered 100, t
 
 **Headings are not graded.** `scopeText` leaves them out: they are structure, not facts, and counting them as units made real attempts score far too low.
 
+**Auto scope ("Part I wrote about").** `detectSpan(source, recall)` grades against the whole scope text, then takes the best contiguous run of source units by max-subarray over `sim − 0.25` (matched sentences add, unmatched subtract), widened to whole lines (paragraphs / list items). A skipped sentence inside the passage stays in and counts as missed; stray matches elsewhere are left out. Under 0.3 total it returns null and the whole doc is used. The session keeps the result as `detected` and the review says which paragraphs were graded. Text selection in Docs can't be used for this: the page is a canvas and the selection isn't readable.
+
 ### 3.3 Interface (pure, testable)
 
 ```ts
@@ -367,6 +369,8 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### Later / nice to have
 
+- [x] Auto scope: "Part I wrote about" finds the passage a short recall is about and grades only that (`detectSpan`, §3)
+  - note: tested in the playground and with unit tests; not yet tried on a real doc.
 - [ ] Spaced repetition: suggest which sections to review next based on history
 - [ ] Recall by voice (Web Speech API)
 - [ ] Cloze mode: hide only key terms instead of the whole doc
@@ -399,6 +403,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
+- 2026-12-09: Added auto scope ("Part I wrote about") as a picker option, not the default: Whole doc stays the default so stopping halfway still scores as half.
 - 2026-12-09: Repo made public (history checked: no secrets; commits use the GitHub no-reply email).
 - 2026-12-09: M7: doc tabs are handled one tab at a time (export `&tab=`, data keyed per tab; the first tab keeps the plain doc id so existing data still matches).
 - 2026-12-09: M7: dropped the unused `activeTab` permission (fewer permissions to justify in review). Store listing icon generated with padding.

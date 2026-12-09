@@ -1,6 +1,7 @@
 import type { Band } from '../grading/types';
 import { formatTime, h } from '../overlay/dom';
 import { aiView } from '../ai/render';
+import { AUTO_SCOPE, AUTO_SCOPE_LABEL } from '../overlay/scope';
 import type { Attempt } from '../storage/history';
 import type { Settings } from '../storage/settings';
 import type { PanelController, PanelModel } from './controller';
@@ -111,6 +112,7 @@ function docSection(m: PanelModel, c: PanelController): HTMLElement {
       },
     },
     h('option', { value: '', text: 'Whole doc' }),
+    h('option', { value: AUTO_SCOPE, text: `${AUTO_SCOPE_LABEL} (auto)` }),
     doc.sections.map((s) =>
       h('option', {
         value: s.id,

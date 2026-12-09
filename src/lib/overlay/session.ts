@@ -1,4 +1,5 @@
 import type { AiInput } from '../ai/prompt';
+import { detectSpan, type DetectedSpan } from '../grading/detectSpan';
 import { gradeRecall } from '../grading/grade';
 import type { GradeResult } from '../grading/types';
 import type { LoadedDoc } from '../docs/docCache';
@@ -10,6 +11,10 @@ import type { Settings } from '../storage/settings';
 import type { KeyValueStore } from '../storage/store';
 import type { AiCheckReply, AiState } from '../messaging';
 
+import { AUTO_SCOPE, AUTO_SCOPE_LABEL } from './scope';
+
+export { AUTO_SCOPE, AUTO_SCOPE_LABEL };
+
 export type Mode = 'off' | 'loading' | 'error' | 'recall' | 'review';
 
 export interface SessionState {
@@ -20,7 +25,7 @@ export interface SessionState {
   showingDoc: boolean;
   docTitle: string;
   sections: SectionOption[];
-  /** null = whole doc. */
+  /** null = whole doc, AUTO_SCOPE = detected from the recall, else a section id. */
   scopeId: string | null;
   draft: string;
   peeks: number;
@@ -29,6 +34,8 @@ export interface SessionState {
   source: 'export' | 'paste' | null;
   /** AI check for the results being shown (null = not run). */
   ai: AiState | null;
+  /** With AUTO_SCOPE, the passage found at check time (null = none found: whole doc). */
+  detected: DetectedSpan | null;
 }
 
 export interface SessionDeps {
@@ -68,6 +75,7 @@ export class RecallSession {
     draft: '',
     peeks: 0,
     result: null,
+    detected: null,
     error: null,
     source: null,
     ai: null,
@@ -101,6 +109,7 @@ export class RecallSession {
 
   get scopeLabel(): string {
     if (this.s.scopeId === null) return 'Whole doc';
+    if (this.s.scopeId === AUTO_SCOPE) return AUTO_SCOPE_LABEL;
     return this.s.sections.find((o) => o.id === this.s.scopeId)?.label ?? 'Section';
   }
 
@@ -152,7 +161,7 @@ export class RecallSession {
   private applyDoc(doc: LoadedDoc): void {
     this.model = doc.model;
     const sections = sectionOptions(doc.model);
-    const scopeId = sections.some((o) => o.id === this.s.scopeId) ? this.s.scopeId : null;
+    const scopeId = this.validScope(this.s.scopeId, sections);
     this.set({ docTitle: doc.model.title, sections, scopeId, source: doc.source, error: null });
   }
 
@@ -228,7 +237,7 @@ export class RecallSession {
     if (scopeId === this.s.scopeId) return;
     await this.saveDraft();
     this.aiToken++;
-    this.set({ scopeId, ai: null });
+    this.set({ scopeId, ai: null, detected: null });
     await this.restoreDraft();
     if (this.s.mode === 'review') this.set({ mode: 'recall' });
     if (this.s.mode === 'recall') this.startTimer();
@@ -254,9 +263,36 @@ export class RecallSession {
     this.peekTimer = setTimeout(() => this.endPeek(), ms);
   }
 
+  /** With AUTO_SCOPE in review: which passage was graded, in words. */
+  get detectedNote(): string | null {
+    if (this.s.scopeId !== AUTO_SCOPE || !this.s.result) return null;
+    const d = this.s.detected;
+    if (!d)
+      return "Couldn't tell which part this is about, so it was graded against the whole doc.";
+    if (d.firstLine === 0 && d.lastLine === d.totalLines - 1)
+      return 'Graded against the whole doc.';
+    const which =
+      d.firstLine === d.lastLine
+        ? `paragraph ${d.firstLine + 1}`
+        : `paragraphs ${d.firstLine + 1}-${d.lastLine + 1}`;
+    return `Graded against ${which} of ${d.totalLines}.`;
+  }
+
   /** The text being graded against, for the current scope. */
   sourceText(): string {
-    return this.model ? scopeText(this.model, this.s.scopeId) : '';
+    if (!this.model) return '';
+    if (this.s.scopeId === AUTO_SCOPE) return this.s.detected?.text ?? scopeText(this.model, null);
+    return scopeText(this.model, this.s.scopeId);
+  }
+
+  private validScope(id: string | null, sections = this.s.sections): string | null {
+    return id === AUTO_SCOPE || sections.some((o) => o.id === id) ? id : null;
+  }
+
+  /** With AUTO_SCOPE: find the passage `recall` is about (null = use the whole doc). */
+  private detectFor(scopeId: string | null, recall: string): DetectedSpan | null {
+    if (scopeId !== AUTO_SCOPE || !this.model) return null;
+    return detectSpan(scopeText(this.model, null), recall);
   }
 
   /** Grade the current draft and switch to review. */
@@ -265,6 +301,7 @@ export class RecallSession {
     this.endPeek();
     this.stopTimer();
     const settings = this.deps.getSettings();
+    this.set({ detected: this.detectFor(this.s.scopeId, this.s.draft) });
     const result = gradeRecall(this.sourceText(), this.s.draft, {
       strictness: settings.strictness,
       peeks: this.s.peeks,
@@ -367,19 +404,25 @@ export class RecallSession {
     }
     this.endPeek();
     if (!this.model && !(await this.load(false))) return;
-    const scopeId = this.s.sections.some((o) => o.id === a.scopeId) ? a.scopeId : null;
+    const scopeId = this.validScope(a.scopeId);
     this.elapsedBase = a.elapsedMs;
     this.runningSince = null;
-    const result = gradeRecall(scopeText(this.model!, scopeId), a.recall, {
-      strictness: a.strictness,
-      peeks: a.peeks,
-      peekPenalty: this.deps.getSettings().peekPenalty,
-    });
+    const detected = this.detectFor(scopeId, a.recall);
+    const result = gradeRecall(
+      detected?.text ?? scopeText(this.model!, scopeId === AUTO_SCOPE ? null : scopeId),
+      a.recall,
+      {
+        strictness: a.strictness,
+        peeks: a.peeks,
+        peekPenalty: this.deps.getSettings().peekPenalty,
+      },
+    );
     this.aiToken++;
     this.set({
       ai: null,
       mode: 'review',
       scopeId,
+      detected,
       draft: a.recall,
       peeks: a.peeks,
       result,

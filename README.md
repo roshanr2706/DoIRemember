@@ -31,13 +31,15 @@ To update later: `git pull`, `pnpm build`, then click the reload arrow on the ex
 5. Read the results: each sentence of the doc is marked _recalled_, _partly_ or _missed_, with the words you left out highlighted. Lines you wrote that aren't in the doc are flagged too.
 6. **Try again** starts a fresh attempt. **Keep editing** (Shift+Tab) goes back to your text.
 
+Only studying a bit of the doc? Choose **Part I wrote about (auto)** in the part picker. When you check, it finds the passage your text matches (whole paragraphs, so a sentence you skipped inside it still counts as missed) and grades only that. The results say which paragraphs were used.
+
 Stuck? **Hold to peek** (or Alt+Shift+P) shows the doc for a moment. Each peek costs 2 points, which you can turn off.
 
 ### Side panel
 
 Click the toolbar icon to open the side panel. From there you can:
 
-- pick one part of the doc (by heading) instead of the whole thing
+- pick one part of the doc (by heading) instead of the whole thing, or let it find the part you wrote about
 - start, peek, check and start over
 - see past attempts for this doc, and open any of them again
 - change settings: grading strictness, what Tab does, solid or blurred cover, peek penalty

@@ -9,6 +9,10 @@ describe('isContentMessage', () => {
     { type: 'recall/setScope', scopeId: null },
     { type: 'recall/setScope', scopeId: 'intro' },
     { type: 'recall/paste', text: 'hello' },
+    {
+      type: 'recall/showAttempt',
+      attempt: { recall: 'x', scopeId: null, peeks: 0, elapsedMs: 5, strictness: 'strict' },
+    },
     { type: 'recall/getState' },
   ])('accepts %j', (m) => {
     expect(isContentMessage(m)).toBe(true);
@@ -22,6 +26,11 @@ describe('isContentMessage', () => {
     { type: 'recall/setScope' },
     { type: 'recall/setScope', scopeId: 3 },
     { type: 'recall/paste' },
+    { type: 'recall/showAttempt' },
+    {
+      type: 'recall/showAttempt',
+      attempt: { recall: 'x', scopeId: null, peeks: 0, elapsedMs: 5, strictness: 'harsh' },
+    },
     { type: 'recall/peek', ms: -1 },
     { type: 'recall/peek', ms: 60_000 },
     { type: 'ai/run' },

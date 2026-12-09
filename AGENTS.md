@@ -39,6 +39,7 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - `entrypoints/sidepanel/`: scope picker, controls, settings, history, AI report.
 - `lib/messaging.ts`: typed message contracts. Add new messages there, never ad hoc.
 - `lib/overlay/session.ts` (`RecallSession`) holds all recall behaviour and state with no DOM; `lib/overlay/overlay.ts` only renders that state. Put logic in the session and test it there.
+- `lib/panel/`: side panel. `api.ts` wraps every Chrome call in `PanelApi`, `controller.ts` holds state/actions (test it with a fake `PanelApi`), `views.ts` renders. The playground runs the same panel in an iframe (`playground/panel.ts`) wired straight to its session.
 - `lib/storage/`: `store.ts` (`KeyValueStore`; `memoryStore()` for tests), `settings.ts` (sync), `history.ts` (local).
 
 ## Gotchas (things that will bite you)

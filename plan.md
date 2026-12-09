@@ -292,7 +292,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
   - note: fixture in `tests/fixtures/docs-export.html` is modelled on Docs' export format, not a captured real export. Replace it with a real one (any test doc) during the M7 manual pass.
 - [x] Cache per doc with "Refresh"
 - [x] "Paste source" fallback path
-  - note: storage and parsing done (`savePastedDoc`, `#` lines = headings); the paste box itself is built in M5.
+  - note: storage and parsing done (`savePastedDoc`, `#` lines = headings). Paste boxes: on the overlay's error screen (M3) and in the side panel ("Paste text instead", M5).
 
 ### M3 — Overlay (cover + recall + review)
 
@@ -304,7 +304,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
   - note: hold the button (pointer or Space/Enter). `chrome.commands` has no key-up, so the keyboard shortcut will be a timed peek (`session.peekFor`, 2.5 s), wired in M4.
 - [x] Review view: scores, per-unit source highlighting, intrusions, missing key terms, word diffs, "Try again", "Show doc"
 - [x] Recall draft survives the overlay closing or reopening (until graded or reset)
-  - note: saved per doc + scope in `storage.local` (debounced, and on `pagehide`), so it also survives a tab reload. Each graded attempt is saved to history (`src/lib/storage/history.ts`); the history list UI is still M5.
+  - note: saved per doc + scope in `storage.local` (debounced, and on `pagehide`), so it also survives a tab reload. Each graded attempt is saved to history (`src/lib/storage/history.ts`); the list is in the side panel (M5).
 - [x] Opaque and blur cover styles
 
 ### M4 — Background, commands, messaging
@@ -318,12 +318,16 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M5 — Side panel
 
-- [ ] Panel shell + styles (clean, readable, works in light and dark)
-- [ ] Current doc + scope picker wired to the content script
-- [ ] Controls (start / peek / check / reset)
-- [ ] Settings form persisted to `chrome.storage.sync`
-- [ ] History list (per doc + scope) from `chrome.storage.local`; click to view a past review
-  - note: attempts are already recorded by `RecallSession.check()` via `addAttempt` (M3); this item is the list UI and re-grading a past attempt.
+- [x] Panel shell + styles (clean, readable, works in light and dark)
+  - note: `src/lib/panel/` = `api.ts` (all Chrome calls behind `PanelApi`), `controller.ts` (state + actions, tested with a fake API), `views.ts` (re-renders from the model, keeps focus/caret and the Settings open state). Checked in the playground's panel column (`playground/panel.html`), light and dark. **Not yet opened as a real Chrome side panel** (M7).
+- [x] Current doc + scope picker wired to the content script
+  - note: follows the active tab (`tabs.onActivated`/`onUpdated`/`windows.onFocusChanged`) and live `recall/state` broadcasts from that tab only. `recall/getState` makes the content script load the doc quietly (`RecallSession.prepare()`, no cover) so title and sections show before any recall. Docs open since before install show "Reload page".
+- [x] Controls (start / peek / check / reset)
+  - note: buttons depend on the mode (Start recall; Check/Peek/Start over/Close; Try again/Close). Panel Peek is the timed 2.5 s peek. Current shortcuts from `commands.getAll()` with a "Change" link to `chrome://extensions/shortcuts`.
+- [x] Settings form persisted to `chrome.storage.sync`
+  - note: grading strictness, Tab behaviour, cover style, peek penalty, Recall button. AI settings come with M6.
+- [x] History list (per doc + scope) from `chrome.storage.local`; click to view a past review
+  - note: current part by default, "All parts" to see every attempt. Clicking one opens it in the doc's results view, re-graded against the doc's current text with the strictness it was graded with (`RecallSession.showAttempt`; not re-saved, the in-progress draft is kept). Clear history needs a second click.
 
 ### M6 — AI check (optional)
 
@@ -374,4 +378,5 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 grading recalibration after trying a realistic attempt in the playground (it scored 15 for roughly half the ideas): headings removed from the graded text, partial credit = similarity instead of a linear remap, normal thresholds 0.7/0.3 (lenient 0.6/0.25, strict 0.85/0.45). Same attempt now scores 37; all fixture invariants still hold.
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
+- 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

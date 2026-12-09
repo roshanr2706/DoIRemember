@@ -4,7 +4,7 @@ import type { LoadedDoc } from '../docs/docCache';
 import { DocLoadError } from '../docs/exportFetch';
 import { scopeText, sectionOptions } from '../docs/parseExport';
 import type { DocModel, SectionOption } from '../docs/types';
-import { addAttempt } from '../storage/history';
+import { addAttempt, type Attempt } from '../storage/history';
 import type { Settings } from '../storage/settings';
 import type { KeyValueStore } from '../storage/store';
 
@@ -147,17 +147,23 @@ export class RecallSession {
     this.set({ docTitle: doc.model.title, sections, scopeId, source: doc.source, error: null });
   }
 
-  private async load(refresh: boolean): Promise<boolean> {
-    this.set({ mode: 'loading', error: null });
+  /** `cover` false: load quietly (no loading/error cover), e.g. for the side panel. */
+  private async load(refresh: boolean, cover = true): Promise<boolean> {
+    this.set(cover ? { mode: 'loading', error: null } : { error: null });
     try {
       this.applyDoc(await this.deps.loadDoc(refresh));
       return true;
     } catch (e) {
       const message =
         e instanceof DocLoadError ? e.message : 'Something went wrong reading this doc.';
-      this.set({ mode: 'error', error: message });
+      this.set(cover ? { mode: 'error', error: message } : { error: message });
       return false;
     }
+  }
+
+  /** Load the doc text without covering it, so its title and sections are known. */
+  async prepare(): Promise<void> {
+    if (!this.model && this.s.mode === 'off') await this.load(false, false);
   }
 
   /** Cover the doc and start (or resume) recall. */
@@ -187,7 +193,7 @@ export class RecallSession {
     const wasOpen = this.s.mode !== 'off';
     this.stopTimer();
     await this.saveDraft();
-    if (!(await this.load(true))) return;
+    if (!(await this.load(true, wasOpen))) return;
     await this.restoreDraft();
     this.set({ mode: wasOpen ? 'recall' : 'off' });
     if (wasOpen) this.startTimer();
@@ -301,4 +307,39 @@ export class RecallSession {
   toggleShowDoc(): void {
     if (this.s.mode === 'review') this.set({ showingDoc: !this.s.showingDoc });
   }
+
+  /**
+   * Show a past attempt (from history) in the review view, re-graded against the doc's
+   * current text with the strictness it was graded with. Not saved to history again.
+   * Any in-progress draft stays saved in storage and comes back on the next open.
+   */
+  async showAttempt(a: PastAttempt): Promise<void> {
+    if (this.s.mode === 'recall') {
+      this.stopTimer();
+      await this.saveDraft();
+    }
+    this.endPeek();
+    if (!this.model && !(await this.load(false))) return;
+    const scopeId = this.s.sections.some((o) => o.id === a.scopeId) ? a.scopeId : null;
+    this.elapsedBase = a.elapsedMs;
+    this.runningSince = null;
+    const result = gradeRecall(scopeText(this.model!, scopeId), a.recall, {
+      strictness: a.strictness,
+      peeks: a.peeks,
+      peekPenalty: this.deps.getSettings().peekPenalty,
+    });
+    this.set({
+      mode: 'review',
+      scopeId,
+      draft: a.recall,
+      peeks: a.peeks,
+      result,
+      showingDoc: false,
+    });
+  }
 }
+
+export type PastAttempt = Pick<
+  Attempt,
+  'recall' | 'scopeId' | 'peeks' | 'elapsedMs' | 'strictness'
+>;

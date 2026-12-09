@@ -135,6 +135,54 @@ describe('RecallSession', () => {
     expect(session.sourceText()).toBe('Some pasted notes about cells.');
   });
 
+  it('shows a past attempt re-graded, without adding history or losing the current draft', async () => {
+    const { session, store } = setup();
+    await session.open();
+    session.setDraft('work in progress');
+    await session.showAttempt({
+      recall: 'Mitochondria make ATP for the cell.',
+      scopeId: 'energy',
+      peeks: 0,
+      elapsedMs: 42_000,
+      strictness: 'normal',
+    });
+    expect(session.state).toMatchObject({ mode: 'review', scopeId: 'energy', peeks: 0 });
+    expect(session.state.result!.overall).toBe(100);
+    expect(session.elapsedMs).toBe(42_000);
+    expect(await listAttempts(store, 'doc1')).toEqual([]);
+    expect(await store.get('draft:doc1:all')).toMatchObject({ text: 'work in progress' });
+  });
+
+  it('a past attempt for a section that no longer exists falls back to the whole doc', async () => {
+    const { session } = setup();
+    await session.showAttempt({
+      recall: 'Cells',
+      scopeId: 'gone',
+      peeks: 0,
+      elapsedMs: 0,
+      strictness: 'normal',
+    });
+    expect(session.state).toMatchObject({ mode: 'review', scopeId: null });
+  });
+
+  it('prepare loads title and sections without covering the doc', async () => {
+    const { session } = setup();
+    const modes: string[] = [];
+    session.subscribe((st) => modes.push(st.mode));
+    await session.prepare();
+    expect(session.state.mode).toBe('off');
+    expect(session.state.sections.length).toBeGreaterThan(0);
+    expect(modes.every((m) => m === 'off')).toBe(true);
+  });
+
+  it('refresh while closed does not show the loading cover', async () => {
+    const { session } = setup();
+    const modes: string[] = [];
+    session.subscribe((st) => modes.push(st.mode));
+    await session.refresh();
+    expect(modes.every((m) => m === 'off')).toBe(true);
+  });
+
   it('notifies subscribers', async () => {
     const { session } = setup();
     const modes: string[] = [];

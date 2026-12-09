@@ -61,7 +61,12 @@ export async function handleContentMessage(
       case 'recall/paste':
         await session.usePastedText(msg.text);
         break;
+      case 'recall/showAttempt':
+        await session.showAttempt(msg.attempt);
+        break;
       case 'recall/getState':
+        // The side panel wants the title and sections before any recall starts.
+        await session.prepare();
         break;
     }
     return { ok: true, state: panelState(session) };

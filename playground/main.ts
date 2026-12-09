@@ -3,8 +3,8 @@ import { DocLoadError } from '../src/lib/docs/exportFetch';
 import type { LoadedDoc } from '../src/lib/docs/docCache';
 import { Overlay } from '../src/lib/overlay/overlay';
 import { RecallSession } from '../src/lib/overlay/session';
-import { DEFAULT_SETTINGS, type Settings } from '../src/lib/storage/settings';
-import { memoryStore } from '../src/lib/storage/store';
+import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../src/lib/storage/settings';
+import { memoryStore, type KeyValueStore } from '../src/lib/storage/store';
 
 const DOC = `# Photosynthesis
 Photosynthesis is the process plants use to turn light energy into chemical energy. It takes place mainly in the chloroplasts of leaf cells. Chlorophyll, a green pigment, absorbs red and blue light most strongly.
@@ -24,10 +24,26 @@ for (const line of DOC.split('\n')) {
 }
 
 let fail = false;
-const settings: Settings = { ...DEFAULT_SETTINGS };
+let settings: Settings = { ...DEFAULT_SETTINGS };
+const localStore = memoryStore();
+
+/** Stand-ins for storage.onChanged: the panel iframe listens through these. */
+type StorageListener = (area: 'local' | 'sync', keys: string[]) => void;
+const storageListeners = new Set<StorageListener>();
+function watched(area: 'local' | 'sync', store: KeyValueStore): KeyValueStore {
+  const notify = (keys: string[]) => storageListeners.forEach((fn) => fn(area, keys));
+  return {
+    get: (k) => store.get(k),
+    set: async (k, v) => (await store.set(k, v), notify([k])),
+    remove: async (ks) => (await store.remove(ks), notify(ks)),
+    getAll: () => store.getAll(),
+  };
+}
+const local = watched('local', localStore);
+const sync = watched('sync', memoryStore());
 const session = new RecallSession({
   docKey: 'playground',
-  store: memoryStore(),
+  store: local,
   loadDoc: async (): Promise<LoadedDoc> => {
     await new Promise((r) => setTimeout(r, 300));
     if (fail) throw new DocLoadError('export-blocked', 403);
@@ -65,4 +81,12 @@ document.getElementById('fail')!.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (e.altKey && e.shiftKey && e.code === 'KeyR') void session.toggle();
 });
-Object.assign(window, { session });
+storageListeners.add((area) => {
+  if (area !== 'sync') return;
+  void loadSettings(sync).then((s) => {
+    settings = s;
+    overlay.applySettings();
+  });
+});
+
+Object.assign(window, { session, playground: { session, local, sync, storageListeners } });

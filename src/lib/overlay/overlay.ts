@@ -146,7 +146,11 @@ export class Overlay {
     const seeThrough = s.peeking || s.showingDoc;
     const wasSeeThrough = this.cover.classList.contains('dir-see-through');
     this.cover.hidden = !visible;
-    this.cover.classList.toggle('dir-blur', this.settings.coverStyle === 'blur');
+    // Blur only while typing: the results have small text that needs a solid background.
+    this.cover.classList.toggle(
+      'dir-blur',
+      this.settings.coverStyle === 'blur' && s.mode === 'recall',
+    );
     this.cover.classList.toggle('dir-see-through', seeThrough);
     this.pill.hidden = visible || !this.settings.showPill;
     this.renderBadge(s);

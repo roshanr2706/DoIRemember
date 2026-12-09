@@ -38,6 +38,24 @@
         box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
         line-height: 1.6;
       }
+      /* Side panel stand-in (playground/panel.html) on the right. */
+      .toolbar,
+      .kix-appview-editor {
+        margin-right: 340px;
+      }
+      .kix-appview-editor {
+        right: 340px;
+        margin-right: 0;
+      }
+      #panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: 340px;
+        height: 100%;
+        border: none;
+        border-left: 1px solid #c7c7c7;
+      }
       .dev {
         position: fixed;
         left: 12px;
@@ -72,5 +90,6 @@
       <button id="fail">Simulate load error</button>
     </div>
     <script type="module" src="./main.ts"></script>
+    <iframe id="panel" src="./panel.html" title="Side panel"></iframe>
   </body>
 </html>

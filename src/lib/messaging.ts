@@ -8,7 +8,7 @@
  *   the recall session changes (the side panel may not be open; senders ignore that error).
  */
 import type { Band } from './grading/types';
-import type { Mode } from './overlay/session';
+import type { Mode, PastAttempt } from './overlay/session';
 import type { SectionOption } from './docs/types';
 
 export type ContentMessage =
@@ -23,6 +23,8 @@ export type ContentMessage =
   | { type: 'recall/setScope'; scopeId: string | null }
   | { type: 'recall/refresh' }
   | { type: 'recall/paste'; text: string }
+  /** Show a past attempt from history in the review view. */
+  | { type: 'recall/showAttempt'; attempt: PastAttempt }
   | { type: 'recall/getState' };
 
 /** What the side panel needs to show about the session in a Docs tab. */
@@ -58,8 +60,22 @@ const CONTENT_TYPES = new Set<ContentMessage['type']>([
   'recall/setScope',
   'recall/refresh',
   'recall/paste',
+  'recall/showAttempt',
   'recall/getState',
 ]);
+
+const STRICTNESS = new Set(['lenient', 'normal', 'strict']);
+
+function isPastAttempt(x: unknown): x is PastAttempt {
+  return (
+    isObject(x) &&
+    typeof x.recall === 'string' &&
+    (x.scopeId === null || typeof x.scopeId === 'string') &&
+    typeof x.peeks === 'number' &&
+    typeof x.elapsedMs === 'number' &&
+    STRICTNESS.has(x.strictness as string)
+  );
+}
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
@@ -72,6 +88,8 @@ export function isContentMessage(x: unknown): x is ContentMessage {
       return x.scopeId === null || typeof x.scopeId === 'string';
     case 'recall/paste':
       return typeof x.text === 'string';
+    case 'recall/showAttempt':
+      return isPastAttempt(x.attempt);
     case 'recall/peek':
       return x.ms === undefined || (typeof x.ms === 'number' && x.ms > 0 && x.ms <= 10_000);
     default:

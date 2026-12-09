@@ -152,6 +152,10 @@ describe('Overlay', () => {
     const cover = q('.dir-cover')!;
     expect(cover.classList.contains('dir-blur')).toBe(true);
     expect(cover.style.width).toBe('100vw');
+    // Results get a solid background so they stay readable.
+    session.setDraft('Cells are the basic unit of life.');
+    await session.check();
+    expect(cover.classList.contains('dir-blur')).toBe(false);
   });
 
   it('hides the pill when showPill is off', () => {

@@ -7,7 +7,7 @@ export default defineConfig({
     name: 'DoIRemember',
     description:
       'Active recall for Google Docs: cover the doc, type what you remember, get graded.',
-    permissions: ['sidePanel', 'storage', 'activeTab'],
+    permissions: ['sidePanel', 'storage'],
     host_permissions: ['https://docs.google.com/*'],
     optional_host_permissions: ['https://api.deepseek.com/*'],
     action: { default_title: 'Open DoIRemember' },

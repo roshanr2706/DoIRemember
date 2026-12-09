@@ -194,6 +194,39 @@ describe('Overlay', () => {
     expect(off.q('.dir-ai-run')).toBeNull();
   });
 
+  it('gives focus back to where it was when the cover closes', async () => {
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    const { session } = setup();
+    await session.open();
+    expect(document.activeElement).not.toBe(outside);
+    await session.close();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+  });
+
+  it('Shift+Tab on a results button moves focus instead of going back to editing', async () => {
+    const { q, session } = setup();
+    await session.open();
+    session.setDraft('Cells are the basic unit of life.');
+    await session.check();
+    const btn = q('.dir-review-view button')!;
+    btn.focus();
+    key(btn, 'Tab', { shiftKey: true });
+    expect(session.state.mode).toBe('review');
+    key(q('.dir-review-view')!, 'Tab', { shiftKey: true });
+    expect(session.state.mode).toBe('recall');
+  });
+
+  it('labels the results for screen readers', async () => {
+    const { q, session } = setup();
+    await session.open();
+    session.setDraft('Cells are the basic unit of life.');
+    await session.check();
+    expect(q('.dir-review-view')!.getAttribute('aria-label')).toMatch(/^Results: \d+ out of 100/);
+  });
+
   it('hides the pill when showPill is off', () => {
     const { q } = setup({ showPill: false });
     expect(q('.dir-pill')!.hidden).toBe(true);

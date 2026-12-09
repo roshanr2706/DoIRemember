@@ -20,7 +20,7 @@ const STATUS_LABEL: Record<UnitStatus, string> = {
 export function loadingView(): HTMLElement {
   return h(
     'div',
-    { class: 'dir-center' },
+    { class: 'dir-center', role: 'status' },
     h('p', { class: 'dir-muted', text: 'Reading the doc…' }),
   );
 }
@@ -85,7 +85,7 @@ export interface RecallViewRefs {
 
 export function recallView(session: RecallSession, settings: Settings): RecallViewRefs {
   const st = session.state;
-  const timer = h('span', { 'aria-label': 'Time', text: formatTime(session.elapsedMs) });
+  const timer = h('span', { title: 'Time', text: formatTime(session.elapsedMs) });
   const words = h('span', { text: plural(countWords(st.draft), 'word') });
   const peeks = h('span', { text: plural(st.peeks, 'peek') });
   const what = session.scopeLabel === 'Whole doc' ? 'this doc' : `"${session.scopeLabel}"`;
@@ -272,7 +272,11 @@ export function reviewView(session: RecallSession, result: GradeResult): HTMLEle
 
   return h(
     'div',
-    { class: 'dir-view dir-review-view', tabindex: '-1' },
+    {
+      class: 'dir-view dir-review-view',
+      tabindex: '-1',
+      'aria-label': `Results: ${result.overall} out of 100, ${BAND_LABEL[result.band]}. Shift+Tab to keep editing.`,
+    },
     header,
     // The overlay fills this with the AI check (updated in place, see Overlay.renderAi).
     h('div', { class: 'dir-ai-slot' }),

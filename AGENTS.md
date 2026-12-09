@@ -30,7 +30,7 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - If types for `defineBackground`/`browser` are missing (fresh clone), run `pnpm build` or `pnpm exec wxt prepare` to generate `.wxt/`.
 - Use WXT's `browser` global (typed), not `chrome`: `chrome` has no types here. `browser.sidePanel`, `browser.commands`, etc. all work.
 - `pnpm playground` serves `playground/` on http://localhost:5179: the real overlay over a fake Docs page, with a memory store. Use it to check UI changes in a browser (also in `.claude/launch.json`).
-- Placeholder icons come from `node scripts/make-icons.mjs` (replace with real art in M7).
+- Icons come from `node scripts/make-icons.mjs` (writes `public/icon/*` and `store/icon-128.png`). Store listing text and review answers: `store/SUBMISSION.md`.
 
 ## Architecture in one breath
 

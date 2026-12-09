@@ -37,6 +37,7 @@ export class Overlay {
   private badge!: HTMLElement;
   private pill!: HTMLButtonElement;
   private viewKey = '';
+  private returnFocus: HTMLElement | null = null;
   private aiSlot: HTMLElement | null = null;
   /** The AI state last drawn into aiSlot (undefined = nothing drawn yet). */
   private aiShown: SessionState['ai'] | undefined = undefined;
@@ -158,7 +159,17 @@ export class Overlay {
     this.cover.classList.toggle('dir-see-through', seeThrough);
     this.pill.hidden = visible || !this.settings.showPill;
     this.renderBadge(s);
-    if (visible && wasHidden) this.layout();
+    if (visible && wasHidden) {
+      // Remember where focus was (in Docs: its typing frame) to give it back on close.
+      const active = document.activeElement;
+      this.returnFocus = active instanceof HTMLElement && active !== this.host ? active : null;
+      this.layout();
+    }
+    if (!visible && !wasHidden) {
+      const back = this.returnFocus;
+      this.returnFocus = null;
+      if (back?.isConnected) back.focus({ preventScroll: true });
+    }
     // The panel is hidden while the doc shows through, which drops keyboard focus out of
     // the overlay (Esc / Shift+Tab would then go to the page). Keep focus with us.
     if (visible && seeThrough !== wasSeeThrough) {
@@ -290,9 +301,36 @@ export class Overlay {
       else this.insertTab(e.target as HTMLTextAreaElement);
       return;
     }
-    if (s.mode === 'review' && plainTab && e.shiftKey) {
+    // Shift+Tab = "Keep editing", but only from the results themselves (where focus lands
+    // after Check), so keyboard users can still step back through the buttons.
+    const onResults =
+      e.target instanceof HTMLElement && e.target.classList.contains('dir-review-view');
+    if (s.mode === 'review' && plainTab && e.shiftKey && onResults) {
       e.preventDefault();
       this.session.backToRecall();
+      return;
+    }
+    if (plainTab) this.trapTab(e);
+  }
+
+  /** The cover is a modal dialog: Tab and Shift+Tab cycle inside it, never into the page. */
+  private trapTab(e: KeyboardEvent): void {
+    const items = [
+      ...this.cover.querySelectorAll<HTMLElement>(
+        'button, select, textarea, input, summary, [href], [tabindex="0"]',
+      ),
+    ].filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = this.root?.activeElement ?? null;
+    const outside = !active || !items.includes(active as HTMLElement);
+    if (e.shiftKey && (active === first || outside)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || outside)) {
+      e.preventDefault();
+      first.focus();
     }
   }
 

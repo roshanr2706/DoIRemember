@@ -69,7 +69,7 @@ Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS c
 
 ### 2.4 Permissions (keep them small for easy install and store review)
 
-- `sidePanel`, `storage`, `activeTab`
+- `sidePanel`, `storage` (`activeTab` was dropped in M7: unused, since the `docs.google.com` host permission already exposes Docs tab URLs)
 - `host_permissions`: `https://docs.google.com/*`, plus `https://api.deepseek.com/*` as an **optional** host permission requested only when the user turns on AI check
 - Content script matches: `https://docs.google.com/document/*`
 
@@ -349,10 +349,14 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 - [ ] Manual test pass on real Docs (long doc, doc with tabs, view-only doc, download-disabled doc)
   - check: real export status codes for each case match `exportFetch.ts`; multi-tab docs (does export include all tabs, and does `?tab=` matter?); capture a real export as a test fixture
-- [ ] Accessibility: focus handling, ARIA labels, keyboard-only flow
+- [x] Accessibility: focus handling, ARIA labels, keyboard-only flow
+  - note: the cover traps Tab/Shift+Tab inside itself (it is `aria-modal`) and gives focus back to where it was on close. Shift+Tab = "Keep editing" only when focus is on the results themselves, so keyboard users can step back through buttons. From the recall box, Shift+Tab reaches the header controls; Tab/Ctrl+Enter check, Esc closes, Alt+Shift+P peeks. Results and loading screens are labelled/announced. Checked with real key presses in the playground; **not yet with a screen reader**.
 - [ ] Real icons + store screenshots
-- [ ] `README.md`: install (load unpacked now; Web Store later), usage, privacy
-- [ ] `pnpm zip` → Chrome Web Store submission checklist (privacy policy, permission justifications)
+  - note: icons done (`scripts/make-icons.mjs`: page with a yellow cover card and a check mark; `store/icon-128.png` has the store's 16 px padding). Screenshots still to take on a real Google Doc (1280×800), see `store/SUBMISSION.md`.
+- [x] `README.md`: install (load unpacked now; Web Store later), usage, privacy
+  - note: plus `PRIVACY.md` (the store needs a public privacy policy URL; the repo is private, so it must be hosted somewhere public).
+- [x] `pnpm zip` → Chrome Web Store submission checklist (privacy policy, permission justifications)
+  - note: `pnpm zip` gives `.output/doiremember-0.1.0-chrome.zip` (37 kB). `store/SUBMISSION.md` has the listing text, single purpose, permission justifications and data-use answers. Submitting needs the user's developer account.
 
 ### Later / nice to have
 
@@ -388,5 +392,6 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
+- 2026-12-09: M7: dropped the unused `activeTab` permission (fewer permissions to justify in review). Store listing icon generated with padding.
 - 2026-12-09: M6: thinking mode disabled for the AI check; "Test key" uses the free `/user/balance` endpoint; inputs capped at 60k/30k characters; brief/detailed set `max_tokens` 3000/6000. The recall text is fenced so it can't close the prompt's `<recall>` tag.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

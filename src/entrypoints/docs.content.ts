@@ -1,6 +1,8 @@
 import { savePastedDoc, titleFromTabTitle } from '../lib/docs/docCache';
 import { loadCurrentDoc } from '../lib/docs/current';
 import { parseDocUrl } from '../lib/docs/docId';
+import { isContentMessage, type ContentReply, type StateBroadcast } from '../lib/messaging';
+import { handleContentMessage, panelState } from '../lib/overlay/contentMessages';
 import { Overlay } from '../lib/overlay/overlay';
 import { RecallSession } from '../lib/overlay/session';
 import { loadSettings, SETTINGS_KEY, type Settings } from '../lib/storage/settings';
@@ -42,12 +44,38 @@ export default defineContentScript({
     const onHide = () => void session.saveDraft();
     window.addEventListener('pagehide', onHide);
 
-    ctx.onInvalidated(() => {
-      browser.storage.onChanged.removeListener(onStorage);
-      window.removeEventListener('pagehide', onHide);
-      overlay.destroy();
+    // Shortcuts (via background) and side panel controls.
+    const onMessage = (
+      msg: unknown,
+      sender: { id?: string },
+      sendResponse: (reply: ContentReply) => void,
+    ) => {
+      if (sender.id !== browser.runtime.id || !isContentMessage(msg)) return false;
+      void handleContentMessage(session, msg).then(sendResponse);
+      return true; // reply asynchronously
+    };
+    browser.runtime.onMessage.addListener(onMessage);
+
+    // Tell the side panel (if open) about changes; typing is throttled to ~3 per second.
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const broadcast = () => {
+      pending = null;
+      const message: StateBroadcast = { type: 'recall/state', state: panelState(session) };
+      browser.runtime.sendMessage(message).catch(() => {
+        /* no side panel open */
+      });
+    };
+    const unsubscribe = session.subscribe(() => {
+      if (!pending) pending = setTimeout(broadcast, 300);
     });
 
-    // Messages from the background (shortcuts) and side panel are wired in M4.
+    ctx.onInvalidated(() => {
+      browser.storage.onChanged.removeListener(onStorage);
+      browser.runtime.onMessage.removeListener(onMessage);
+      window.removeEventListener('pagehide', onHide);
+      unsubscribe();
+      if (pending) clearTimeout(pending);
+      overlay.destroy();
+    });
   },
 });

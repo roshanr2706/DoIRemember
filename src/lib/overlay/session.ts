@@ -77,6 +77,10 @@ export class RecallSession {
     this.now = deps.now ?? (() => Date.now());
   }
 
+  get docKey(): string {
+    return this.deps.docKey;
+  }
+
   get state(): Readonly<SessionState> {
     return this.s;
   }

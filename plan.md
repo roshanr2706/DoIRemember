@@ -309,9 +309,12 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M4 — Background, commands, messaging
 
-- [ ] Typed message contracts (`messaging.ts`)
-- [ ] `chrome.commands`: toggle recall (`Alt+Shift+R`), peek (`Alt+Shift+P`)
-- [ ] Background routes commands to the active Docs tab; ignores non-Docs tabs gracefully
+- [x] Typed message contracts (`messaging.ts`)
+  - note: `ContentMessage` (toggle/open/close/peek/check/reset/setScope/refresh/paste/getState) → content script, which replies `ContentReply` with a `PanelState`; `StateBroadcast` (`recall/state`) from the content script to the side panel, throttled to ~3/s. Runtime guards validate everything received; the content script also checks `sender.id`.
+- [x] `chrome.commands`: toggle recall (`Alt+Shift+R`), peek (`Alt+Shift+P`)
+  - note: peek via shortcut is a 2.5 s timed peek (no key-up events for commands). **Not yet pressed in real Chrome**; check in the M7 manual pass that Docs doesn't swallow Alt+Shift+R/P first and that they can be rebound at `chrome://extensions/shortcuts`.
+- [x] Background routes commands to the active Docs tab; ignores non-Docs tabs gracefully
+  - note: `src/lib/commands.ts` (`routeCommand`). Non-Docs tabs are ignored silently. If the Docs tab was open before install/update (no content script), the toolbar icon shows a red "!" with "Reload this Google Doc" for 6 s.
 
 ### M5 — Side panel
 
@@ -370,4 +373,5 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M2 doc model: sections keyed by heading slug (dupes get `-2`), text before the first heading is an `intro` section; list items become `- ` lines and table rows `cell; cell` lines; comments and footnotes dropped. A section's scope includes its subsections but not its own heading. Export cache: 10 min TTL in `storage.local`, pruned after a day; pasted text wins until Refresh.
 - 2026-12-08: M3 grading recalibration after trying a realistic attempt in the playground (it scored 15 for roughly half the ideas): headings removed from the graded text, partial credit = similarity instead of a linear remap, normal thresholds 0.7/0.3 (lenient 0.6/0.25, strict 0.85/0.45). Same attempt now scores 37; all fixture invariants still hold.
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
+- 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

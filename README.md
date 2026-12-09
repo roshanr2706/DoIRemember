@@ -9,8 +9,10 @@ An optional AI check (DeepSeek, with your own API key) adds feedback on meaning.
 The extension isn't on the Chrome Web Store yet. To install it from this repo:
 
 1. Install [Node.js](https://nodejs.org) 20+ and [pnpm](https://pnpm.io/installation).
-2. In this folder, run:
+2. Get the code and build it:
    ```sh
+   git clone https://github.com/roshanr2706/DoIRemember.git
+   cd DoIRemember
    pnpm install
    pnpm build
    ```
@@ -61,6 +63,30 @@ After each Check, the AI report appears under your score: its own score, the ide
 | Close                   | Esc                |
 
 Change them at `chrome://extensions/shortcuts`. In Settings, Tab can type a tab character instead, and then Ctrl+Enter checks.
+
+## How it works
+
+**Getting the text.** Google Docs draws its pages on a canvas, so the text can't be read off the page. Instead the extension downloads the doc through Google's own export link (`/export?format=html`) with your normal Google sign-in. It reads only the tab you're on, and splits the text into parts at the headings. If downloading is turned off for a doc, you can paste the text instead.
+
+**The cover.** A panel is laid over the page area of the doc, below Docs' toolbar. It lives in its own sealed-off part of the page (a shadow DOM), so Docs' styles and keyboard handling don't interfere with it. What you type goes into the extension's text box, never into the doc.
+
+**Grading.** A plain diff would punish you for remembering things in a different order or in your own words. So the grader works on ideas instead:
+
+1. The doc is split into idea units: sentences, lines and list items. Headings aren't graded.
+2. Words are normalized: lowercased, endings removed (`leaves` → `leaf`, `took` → `take`), number words turned into digits.
+3. Small typos are forgiven (one or two letters off in longer words), but numbers must match exactly, so 1945 isn't 1946.
+4. Rare words and names count more than common ones. The key terms of each idea are noted.
+5. Each idea in the doc is matched to whatever you wrote that covers it best, in any order. A long run-on paragraph can cover several ideas.
+6. Each idea is marked **recalled**, **partly** or **missed**. Leaving out a key term (a date, a name) stops an idea from counting as fully recalled.
+7. Lines you wrote that aren't in the doc are flagged. They lower **accuracy** but never your **coverage**.
+
+The score is coverage adjusted by accuracy, minus 2 points per peek. Strict and lenient modes move the line between recalled, partly and missed.
+
+Everything above runs in your browser, in a fraction of a second even for long docs.
+
+**The AI check** (optional) sends the same text and your attempt to DeepSeek with a fixed grading prompt. It asks for a meaning-based score, which ideas you missed and why, any facts you got wrong, and one study tip. The extension checks the answer's format before showing it, and your local score never waits for it. Your API key stays in the extension's background part and never reaches the Docs page.
+
+**Saving.** Drafts, past attempts and a 10-minute copy of the doc's text are kept in Chrome's local storage. Settings sync through your Chrome profile; your API key doesn't.
 
 ## Privacy
 

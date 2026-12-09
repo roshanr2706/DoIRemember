@@ -9,3 +9,4 @@ dist/
 Thumbs.db
 *.log
 scripts/icon-preview.png
+store/upload/

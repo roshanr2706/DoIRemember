@@ -62,4 +62,4 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 
 ## Repo
 
-- Private GitHub repo: `roshanr2706/DoIRemember`, default branch `main`.
+- Public GitHub repo: `roshanr2706/DoIRemember`, default branch `main`. Nothing secret goes in it (no keys, no personal data).

@@ -8,7 +8,7 @@ Everything the developer dashboard asks for, ready to paste. Not shipped in the 
 - [ ] `pnpm check` and `pnpm zip` pass; upload `.output/doiremember-<version>-chrome.zip`
 - [ ] Bump `version` in `package.json` for each new upload
 - [ ] Developer account registered (one-time fee) and email verified
-- [ ] Privacy policy hosted at a public URL (e.g. publish `PRIVACY.md` as a GitHub Pages page or a public gist; the repo itself is private)
+- [x] Privacy policy at a public URL: https://github.com/roshanr2706/DoIRemember/blob/main/PRIVACY.md
 - [ ] 1–5 screenshots, 1280×800 or 640×400 PNG/JPEG, taken on a real Google Doc: covered doc with typing, results view, side panel, AI report
 - [ ] Small promo tile 440×280 (optional but recommended)
 
@@ -72,7 +72,7 @@ Helps you practise active recall on a Google Doc by covering it, letting you typ
 - [ ] I do not use or transfer user data for purposes unrelated to the item's single purpose.
 - [ ] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-**Privacy policy URL:** _(the public URL of PRIVACY.md)_
+**Privacy policy URL:** https://github.com/roshanr2706/DoIRemember/blob/main/PRIVACY.md
 
 ## After approval
 

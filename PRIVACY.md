@@ -45,4 +45,4 @@ The extension never sends your data anywhere else, and never sells or shares it.
 
 ## Contact
 
-Questions: open an issue on the project's repository, or contact the developer through the Chrome Web Store listing.
+Questions: open an issue at https://github.com/roshanr2706/DoIRemember/issues, or contact the developer through the Chrome Web Store listing.

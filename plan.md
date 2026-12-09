@@ -361,7 +361,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] Real icons + store screenshots
   - note: icons done (`scripts/make-icons.mjs`: page with a yellow cover card and a check mark; `store/icon-128.png` has the store's 16 px padding). Screenshots still to take on a real Google Doc (1280×800), see `store/SUBMISSION.md`.
 - [x] `README.md`: install (load unpacked now; Web Store later), usage, privacy
-  - note: plus `PRIVACY.md` (the store needs a public privacy policy URL; the repo is private, so it must be hosted somewhere public).
+  - note: plus `PRIVACY.md`, the store's privacy policy URL now that the repo is public: https://github.com/roshanr2706/DoIRemember/blob/main/PRIVACY.md. README has a plain-language "How it works".
 - [x] `pnpm zip` → Chrome Web Store submission checklist (privacy policy, permission justifications)
   - note: `pnpm zip` gives `.output/doiremember-0.1.0-chrome.zip` (37 kB). `store/SUBMISSION.md` has the listing text, single purpose, permission justifications and data-use answers. Submitting needs the user's developer account.
 
@@ -399,6 +399,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
+- 2026-12-09: Repo made public (history checked: no secrets; commits use the GitHub no-reply email).
 - 2026-12-09: M7: doc tabs are handled one tab at a time (export `&tab=`, data keyed per tab; the first tab keeps the plain doc id so existing data still matches).
 - 2026-12-09: M7: dropped the unused `activeTab` permission (fewer permissions to justify in review). Store listing icon generated with padding.
 - 2026-12-09: M6: thinking mode disabled for the AI check; "Test key" uses the free `/user/balance` endpoint; inputs capped at 60k/30k characters; brief/detailed set `max_tokens` 3000/6000. The recall text is fenced so it can't close the prompt's `<recall>` tag.

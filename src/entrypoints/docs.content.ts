@@ -1,7 +1,13 @@
 import { savePastedDoc, titleFromTabTitle } from '../lib/docs/docCache';
 import { loadCurrentDoc } from '../lib/docs/current';
 import { parseDocUrl } from '../lib/docs/docId';
-import { isContentMessage, type ContentReply, type StateBroadcast } from '../lib/messaging';
+import {
+  isContentMessage,
+  type AiCheckReply,
+  type BackgroundMessage,
+  type ContentReply,
+  type StateBroadcast,
+} from '../lib/messaging';
 import { handleContentMessage, panelState } from '../lib/overlay/contentMessages';
 import { Overlay } from '../lib/overlay/overlay';
 import { RecallSession } from '../lib/overlay/session';
@@ -26,6 +32,11 @@ export default defineContentScript({
         fromCache: false,
       }),
       getSettings: () => settings,
+      // The background holds the API key and makes the call; this page never sees the key.
+      runAi: (input) => {
+        const msg: BackgroundMessage = { type: 'ai/check', input };
+        return browser.runtime.sendMessage(msg) as Promise<AiCheckReply>;
+      },
     });
     const overlay = new Overlay(session, { getSettings: () => settings });
     overlay.mount();

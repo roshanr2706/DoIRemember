@@ -1,4 +1,6 @@
-import type { ContentMessage, PanelState } from '../messaging';
+import { KEYS_URL } from '../ai/client';
+import { getApiKey, setApiKey } from '../ai/keyStore';
+import type { ContentMessage, KeyTestResult, PanelState } from '../messaging';
 import { clearAttempts, listAttempts, type Attempt } from '../storage/history';
 import {
   DEFAULT_SETTINGS,
@@ -25,6 +27,12 @@ export interface PanelModel {
   shortcuts: Shortcuts;
   /** Last error from the Docs tab, shown under the controls. */
   error: string | null;
+  /** DeepSeek key as typed (saved to storage.local on change). */
+  aiKey: string;
+  aiPermission: boolean;
+  aiKeyTest: KeyTestResult | 'testing' | null;
+  /** Shown under the AI toggle (e.g. permission refused). */
+  aiNotice: string | null;
 }
 
 type Listener = (m: Readonly<PanelModel>) => void;
@@ -45,6 +53,10 @@ export class PanelController {
     pasteText: '',
     shortcuts: { toggle: 'Alt+Shift+R', peek: 'Alt+Shift+P' },
     error: null,
+    aiKey: '',
+    aiPermission: false,
+    aiKeyTest: null,
+    aiNotice: null,
   };
   private listeners = new Set<Listener>();
   private cleanups: (() => void)[] = [];
@@ -78,8 +90,13 @@ export class PanelController {
         }
       }),
     );
-    const [shortcuts] = await Promise.all([this.api.shortcuts(), this.loadSettings()]);
-    this.set({ shortcuts });
+    const [shortcuts, aiKey, aiPermission] = await Promise.all([
+      this.api.shortcuts(),
+      getApiKey(this.api.localStore),
+      this.api.hasAiPermission(),
+      this.loadSettings(),
+    ]);
+    this.set({ shortcuts, aiKey, aiPermission });
     await this.refreshTab();
   }
 
@@ -179,6 +196,57 @@ export class PanelController {
     if (!key) return;
     await clearAttempts(this.api.localStore, key);
     this.set({ attempts: [] });
+  }
+
+  /**
+   * Turn the AI check on or off. Turning it on asks for the api.deepseek.com permission
+   * first; this must run directly from the click, before any other await.
+   */
+  async setAiEnabled(on: boolean): Promise<void> {
+    if (!on) {
+      this.set({ aiNotice: null });
+      await this.updateSettings({ aiEnabled: false });
+      return;
+    }
+    let granted: boolean;
+    try {
+      granted = await this.api.requestAiPermission();
+    } catch {
+      granted = false;
+    }
+    this.set({
+      aiPermission: granted,
+      aiNotice: granted
+        ? null
+        : 'DoIRemember needs permission to reach api.deepseek.com for the AI check.',
+    });
+    if (granted) await this.updateSettings({ aiEnabled: true });
+  }
+
+  /** Typing in the key field: kept without re-rendering. */
+  setAiKeyDraft(key: string): void {
+    this.m = { ...this.m, aiKey: key };
+  }
+
+  async saveAiKey(): Promise<void> {
+    await setApiKey(this.api.localStore, this.m.aiKey);
+    this.set({ aiKey: this.m.aiKey.trim(), aiKeyTest: null });
+  }
+
+  async testAiKey(): Promise<void> {
+    await this.saveAiKey();
+    this.set({ aiKeyTest: 'testing' });
+    let result: KeyTestResult;
+    try {
+      result = (await this.api.sendBackground({ type: 'ai/testKey' })) as KeyTestResult;
+    } catch {
+      result = { ok: false, message: 'Could not reach the extension background. Try again.' };
+    }
+    this.set({ aiKeyTest: result });
+  }
+
+  openKeysPage(): void {
+    this.api.openUrl(KEYS_URL);
   }
 
   openShortcutsPage(): void {

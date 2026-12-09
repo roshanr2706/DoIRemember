@@ -1,5 +1,6 @@
 import type { Band } from '../grading/types';
 import { formatTime, h } from '../overlay/dom';
+import { aiView } from '../ai/render';
 import type { Attempt } from '../storage/history';
 import type { Settings } from '../storage/settings';
 import type { PanelController, PanelModel } from './controller';
@@ -8,7 +9,7 @@ import type { PanelController, PanelModel } from './controller';
 const INDENT = String.fromCharCode(160, 160);
 
 /** View-only state that must survive re-renders. */
-const ui = { settingsOpen: false, confirmClear: false };
+const ui = { settingsOpen: false, confirmClear: false, showKey: false };
 
 const BAND_LABEL: Record<Band, string> = {
   strong: 'Strong',
@@ -46,7 +47,7 @@ export function renderPanel(root: HTMLElement, c: PanelController): void {
   root.replaceChildren(
     header(m),
     ...body(m, c),
-    settingsSection(m.settings, c),
+    settingsSection(m, c),
     h('footer', { class: 'foot' }, shortcutsLine(m, c)),
   );
 
@@ -234,6 +235,13 @@ function controlsSection(m: PanelModel, c: PanelController): HTMLElement {
     h('p', { class: 'status', role: 'status' }, ...status),
     m.error ? h('p', { class: 'error', role: 'alert', text: m.error }) : null,
     buttons.length ? h('div', { class: 'row' }, buttons) : null,
+    doc.mode === 'review'
+      ? aiView(doc.ai, {
+          prefix: '',
+          canRun: m.settings.aiEnabled,
+          onRun: () => void c.send({ type: 'recall/runAi' }),
+        })
+      : null,
   );
 }
 
@@ -345,7 +353,8 @@ function formatWhen(at: number): string {
   return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${time}`;
 }
 
-function settingsSection(s: Settings, c: PanelController): HTMLElement {
+function settingsSection(m: PanelModel, c: PanelController): HTMLElement {
+  const s = m.settings;
   const select = <K extends keyof Settings>(
     key: K,
     label: string,
@@ -414,6 +423,7 @@ function settingsSection(s: Settings, c: PanelController): HTMLElement {
     ]),
     toggle('peekPenalty', 'Peeking costs 2 points each'),
     toggle('showPill', 'Show the Recall button on Docs pages'),
+    aiSettings(m, c),
   );
 }
 
@@ -431,6 +441,123 @@ function shortcutsLine(m: PanelModel, c: PanelController): HTMLElement {
       'data-focus': 'shortcuts',
       text: 'Change',
       onclick: () => c.openShortcutsPage(),
+    }),
+  );
+}
+
+function aiSettings(m: PanelModel, c: PanelController): HTMLElement {
+  const s = m.settings;
+  const on = s.aiEnabled;
+  const test = m.aiKeyTest;
+  return h(
+    'div',
+    { class: 'ai-settings' },
+    h('h3', { class: 'sub', text: 'AI check (optional)' }),
+    h(
+      'label',
+      { class: 'check' },
+      h('input', {
+        type: 'checkbox',
+        'data-focus': 'set-aiEnabled',
+        checked: on,
+        onchange: (e: Event) => void c.setAiEnabled((e.target as HTMLInputElement).checked),
+      }),
+      'Check my answers with DeepSeek too',
+    ),
+    m.aiNotice ? h('p', { class: 'error small', role: 'alert', text: m.aiNotice }) : null,
+    on && !m.aiPermission
+      ? h('p', {
+          class: 'error small',
+          text: 'Permission to reach DeepSeek is missing. Turn this off and on again.',
+        })
+      : null,
+    on
+      ? [
+          h(
+            'label',
+            { class: 'field' },
+            h('span', { text: 'DeepSeek API key' }),
+            h(
+              'div',
+              { class: 'row nowrap' },
+              h('input', {
+                type: ui.showKey ? 'text' : 'password',
+                class: 'key',
+                'data-focus': 'ai-key',
+                autocomplete: 'off',
+                spellcheck: 'false',
+                placeholder: 'sk-…',
+                value: m.aiKey,
+                oninput: (e: Event) => c.setAiKeyDraft((e.target as HTMLInputElement).value),
+                onchange: () => void c.saveAiKey(),
+              }),
+              h('button', {
+                class: 'btn',
+                'data-focus': 'ai-key-show',
+                text: ui.showKey ? 'Hide' : 'Show',
+                'aria-pressed': String(ui.showKey),
+                onclick: () => {
+                  ui.showKey = !ui.showKey;
+                  renderPanelAgain();
+                },
+              }),
+            ),
+            h(
+              'small',
+              { class: 'muted' },
+              'Stored only on this computer. ',
+              h('button', {
+                class: 'btn link small',
+                'data-focus': 'ai-key-get',
+                text: 'Get a key',
+                onclick: () => c.openKeysPage(),
+              }),
+            ),
+          ),
+          h(
+            'div',
+            { class: 'row' },
+            h('button', {
+              class: 'btn',
+              'data-focus': 'ai-key-test',
+              text: test === 'testing' ? 'Testing…' : 'Test key',
+              disabled: test === 'testing',
+              onclick: () => void c.testAiKey(),
+            }),
+            test && test !== 'testing'
+              ? h('span', {
+                  class: `small ${test.ok ? 'ok' : 'bad'}`,
+                  role: 'status',
+                  text: test.message,
+                })
+              : null,
+          ),
+          h(
+            'label',
+            { class: 'field', style: 'margin-top: 10px' },
+            h('span', { text: 'Feedback' }),
+            (() => {
+              const el = h(
+                'select',
+                {
+                  'data-focus': 'set-aiDetail',
+                  onchange: (e: Event) =>
+                    void c.updateSettings({
+                      aiDetail: (e.target as HTMLSelectElement).value as Settings['aiDetail'],
+                    }),
+                },
+                h('option', { value: 'brief', text: 'Brief' }),
+                h('option', { value: 'detailed', text: 'Detailed' }),
+              );
+              el.value = s.aiDetail;
+              return el;
+            })(),
+          ),
+        ]
+      : null,
+    h('p', {
+      class: 'muted small',
+      text: 'When the AI check is on, the part of the doc you are studying and what you typed are sent to DeepSeek using your key. Each check costs a fraction of a cent.',
     }),
   );
 }

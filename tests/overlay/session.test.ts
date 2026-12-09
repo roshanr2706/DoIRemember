@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { AiInput } from '../../src/lib/ai/prompt';
 import { describe, expect, it, vi } from 'vitest';
 import type { LoadedDoc } from '../../src/lib/docs/docCache';
 import { DocLoadError } from '../../src/lib/docs/exportFetch';
@@ -181,6 +182,83 @@ describe('RecallSession', () => {
     session.subscribe((st) => modes.push(st.mode));
     await session.refresh();
     expect(modes.every((m) => m === 'off')).toBe(true);
+  });
+
+  describe('AI check', () => {
+    const report = {
+      score: 90,
+      summary: 'Nice.',
+      ideas: [],
+      errors: [],
+      extras: [],
+      study_tip: 'Keep going.',
+    };
+    const withAi = (runAi: SessionDeps['runAi'], aiEnabled = true) =>
+      setup({ runAi, getSettings: () => ({ ...DEFAULT_SETTINGS, aiEnabled }) });
+
+    it('runs after Check when enabled, without blocking the local grade', async () => {
+      let resolve!: (r: { ok: true; report: typeof report }) => void;
+      const runAi = vi.fn(
+        (_input: AiInput) => new Promise<{ ok: true; report: typeof report }>((r) => (resolve = r)),
+      );
+      const { session } = withAi(runAi);
+      await session.open();
+      session.setDraft('Cells are the basic unit of life.');
+      await session.check();
+      expect(session.state.mode).toBe('review');
+      expect(session.state.ai).toEqual({ status: 'loading' });
+      expect(runAi).toHaveBeenCalledWith(
+        expect.objectContaining({ recall: 'Cells are the basic unit of life.', detail: 'brief' }),
+      );
+      expect(runAi.mock.calls[0]![0].source).toContain('Mitochondria');
+      resolve({ ok: true, report });
+      await vi.waitFor(() => expect(session.state.ai).toEqual({ status: 'done', report }));
+    });
+
+    it('does not run when disabled, but can be run by hand', async () => {
+      const runAi = vi.fn(async () => ({ ok: true as const, report }));
+      const { session } = withAi(runAi, false);
+      await session.open();
+      session.setDraft('Cells are the basic unit of life.');
+      await session.check();
+      expect(runAi).not.toHaveBeenCalled();
+      expect(session.canRunAi).toBe(true);
+      await session.runAi();
+      expect(session.state.ai).toEqual({ status: 'done', report });
+    });
+
+    it('shows errors and drops answers for results that are gone', async () => {
+      let resolve!: (r: { ok: false; error: string }) => void;
+      const runAi = vi.fn(() => new Promise<{ ok: false; error: string }>((r) => (resolve = r)));
+      const { session } = withAi(runAi);
+      await session.open();
+      session.setDraft('Cells are the basic unit of life.');
+      await session.check();
+      await session.tryAgain();
+      resolve({ ok: false, error: 'nope' });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(session.state.ai).toBeNull();
+
+      session.setDraft('Cells are the basic unit of life.');
+      await session.check();
+      resolve({ ok: false, error: 'DeepSeek is busy' });
+      await vi.waitFor(() =>
+        expect(session.state.ai).toEqual({ status: 'error', error: 'DeepSeek is busy' }),
+      );
+    });
+
+    it('skips empty attempts and is unavailable without a background', async () => {
+      const runAi = vi.fn();
+      const { session } = withAi(runAi);
+      await session.open();
+      await session.check();
+      expect(runAi).not.toHaveBeenCalled();
+      const plain = setup();
+      await plain.session.open();
+      plain.session.setDraft('Cells.');
+      await plain.session.check();
+      expect(plain.session.canRunAi).toBe(false);
+    });
   });
 
   it('notifies subscribers', async () => {

@@ -3,6 +3,7 @@ import type { Settings } from '../storage/settings';
 import { formatTime, h, plural } from './dom';
 import type { RecallSession, SessionState } from './session';
 import css from './styles.css?inline';
+import { aiView } from '../ai/render';
 import { errorView, loadingView, recallView, reviewView, type RecallViewRefs } from './views';
 
 /** The Docs element that holds the page canvas. The only Docs selector we rely on (plan §2.2). */
@@ -36,6 +37,9 @@ export class Overlay {
   private badge!: HTMLElement;
   private pill!: HTMLButtonElement;
   private viewKey = '';
+  private aiSlot: HTMLElement | null = null;
+  /** The AI state last drawn into aiSlot (undefined = nothing drawn yet). */
+  private aiShown: SessionState['ai'] | undefined = undefined;
   private recallRefs: RecallViewRefs | null = null;
   private ticker: ReturnType<typeof setInterval> | null = null;
   private resizeObserver: ResizeObserver | null = null;
@@ -177,6 +181,7 @@ export class Overlay {
     } else {
       this.updateLive(s);
     }
+    if (s.ai !== this.aiShown) this.renderAi(s);
 
     const ticking = s.mode === 'recall';
     if (ticking && !this.ticker) {
@@ -205,6 +210,8 @@ export class Overlay {
 
   private renderView(s: Readonly<SessionState>): void {
     this.recallRefs = null;
+    this.aiSlot = null;
+    this.aiShown = undefined;
     let view: HTMLElement;
     switch (s.mode) {
       case 'off':
@@ -225,6 +232,8 @@ export class Overlay {
         break;
     }
     this.panel.replaceChildren(view);
+    this.aiSlot = view.querySelector<HTMLElement>('.dir-ai-slot');
+    this.renderAi(s);
     this.cover.scrollTop = 0;
     this.focusView(s);
   }
@@ -237,6 +246,19 @@ export class Overlay {
     } else if (s.mode === 'review') {
       (this.panel.firstElementChild as HTMLElement | null)?.focus();
     }
+  }
+
+  /** Draw the AI check into its slot without rebuilding the rest of the results. */
+  private renderAi(s: Readonly<SessionState>): void {
+    this.aiShown = s.ai;
+    if (!this.aiSlot) return;
+    this.aiSlot.replaceChildren(
+      aiView(s.ai, {
+        prefix: 'dir-',
+        canRun: this.settings.aiEnabled && this.session.canRunAi,
+        onRun: () => void this.session.runAi(),
+      }) ?? '',
+    );
   }
 
   private updateLive(s: Readonly<SessionState>): void {

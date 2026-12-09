@@ -310,3 +310,126 @@ kbd {
   padding: 0 4px;
   background: var(--card);
 }
+
+/* AI settings */
+.sub {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.row.nowrap {
+  flex-wrap: nowrap;
+}
+input.key {
+  font: inherit;
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 6px;
+  flex: 1;
+  min-width: 0;
+}
+.ok {
+  color: var(--good);
+}
+.bad {
+  color: var(--bad);
+}
+
+/* AI report (src/lib/ai/render.ts, prefix "") */
+.ai {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.ai p {
+  margin: 4px 0;
+}
+.ai-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.ai-error {
+  color: var(--bad);
+}
+.ai-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.ai-score {
+  flex: none;
+  min-width: 38px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+.ai-title,
+.ai-sub {
+  margin: 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.ai-sub {
+  margin-top: 10px;
+}
+.ai ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-idea {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin-bottom: 5px;
+}
+.ai-tag {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.ai-missed .ai-tag {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.ai-partial .ai-tag {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.ai-recalled .ai-tag {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.ai-key {
+  font-size: 11px;
+  color: var(--accent);
+}
+.ai summary {
+  cursor: pointer;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.ai-errors li,
+.ai-extras li {
+  margin-bottom: 5px;
+}
+.ai-tip {
+  margin-top: 10px !important;
+}

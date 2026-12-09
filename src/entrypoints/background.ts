@@ -1,5 +1,9 @@
+import { handleBackgroundMessage } from '../lib/ai/background';
+import { API_ORIGIN_PATTERN } from '../lib/ai/client';
+import { getApiKey } from '../lib/ai/keyStore';
 import { routeCommand } from '../lib/commands';
-import type { ContentMessage } from '../lib/messaging';
+import { isBackgroundMessage, type ContentMessage } from '../lib/messaging';
+import { browserLocalStore } from '../lib/storage/store';
 
 export default defineBackground(() => {
   // Clicking the toolbar icon opens the side panel.
@@ -15,6 +19,16 @@ export default defineBackground(() => {
     }).then((result) => {
       if (result === 'no-receiver' && tab?.id !== undefined) void flagReload(tab.id);
     });
+  });
+
+  // AI check (plan §4). Only our own pages and content scripts may ask.
+  browser.runtime.onMessage.addListener((msg: unknown, sender, sendResponse) => {
+    if (sender.id !== browser.runtime.id || !isBackgroundMessage(msg)) return false;
+    void handleBackgroundMessage(msg, {
+      getKey: () => getApiKey(browserLocalStore()),
+      hasPermission: () => browser.permissions.contains({ origins: [API_ORIGIN_PATTERN] }),
+    }).then(sendResponse);
+    return true; // reply asynchronously
   });
 });
 

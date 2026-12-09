@@ -1,3 +1,4 @@
+import type { AiInput } from '../ai/prompt';
 import { gradeRecall } from '../grading/grade';
 import type { GradeResult } from '../grading/types';
 import type { LoadedDoc } from '../docs/docCache';
@@ -7,6 +8,7 @@ import type { DocModel, SectionOption } from '../docs/types';
 import { addAttempt, type Attempt } from '../storage/history';
 import type { Settings } from '../storage/settings';
 import type { KeyValueStore } from '../storage/store';
+import type { AiCheckReply, AiState } from '../messaging';
 
 export type Mode = 'off' | 'loading' | 'error' | 'recall' | 'review';
 
@@ -25,6 +27,8 @@ export interface SessionState {
   result: GradeResult | null;
   error: string | null;
   source: 'export' | 'paste' | null;
+  /** AI check for the results being shown (null = not run). */
+  ai: AiState | null;
 }
 
 export interface SessionDeps {
@@ -37,6 +41,8 @@ export interface SessionDeps {
   now?: () => number;
   /** Debounce for saving the draft while typing. */
   saveDelayMs?: number;
+  /** Ask the background to run the AI check. Absent = AI check unavailable. */
+  runAi?: (input: AiInput) => Promise<AiCheckReply>;
 }
 
 interface SavedDraft {
@@ -64,7 +70,10 @@ export class RecallSession {
     result: null,
     error: null,
     source: null,
+    ai: null,
   };
+  /** Bumped whenever the results change, so a late AI answer for old results is dropped. */
+  private aiToken = 0;
   private model: DocModel | null = null;
   private elapsedBase = 0;
   private runningSince: number | null = null;
@@ -180,7 +189,8 @@ export class RecallSession {
     this.stopTimer();
     this.endPeek();
     await this.saveDraft();
-    this.set({ mode: 'off', showingDoc: false, result: null });
+    this.aiToken++;
+    this.set({ mode: 'off', showingDoc: false, result: null, ai: null });
   }
 
   async toggle(): Promise<void> {
@@ -217,7 +227,8 @@ export class RecallSession {
   async setScope(scopeId: string | null): Promise<void> {
     if (scopeId === this.s.scopeId) return;
     await this.saveDraft();
-    this.set({ scopeId });
+    this.aiToken++;
+    this.set({ scopeId, ai: null });
     await this.restoreDraft();
     if (this.s.mode === 'review') this.set({ mode: 'recall' });
     if (this.s.mode === 'recall') this.startTimer();
@@ -262,7 +273,9 @@ export class RecallSession {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = null;
     await this.deps.store.remove([this.draftKey()]);
-    this.set({ mode: 'review', result, showingDoc: false });
+    this.set({ mode: 'review', result, showingDoc: false, ai: null });
+    this.aiToken++;
+    if (settings.aiEnabled && result.band !== 'empty') void this.runAi();
     if (result.band !== 'empty') {
       await addAttempt(this.deps.store, this.deps.docKey, {
         at: this.now(),
@@ -284,7 +297,8 @@ export class RecallSession {
   /** From review back to editing the same attempt (Shift+Tab). */
   backToRecall(): void {
     if (this.s.mode !== 'review') return;
-    this.set({ mode: 'recall', result: null, showingDoc: false });
+    this.aiToken++;
+    this.set({ mode: 'recall', result: null, showingDoc: false, ai: null });
     this.startTimer();
   }
 
@@ -293,7 +307,9 @@ export class RecallSession {
     this.elapsedBase = 0;
     this.runningSince = null;
     await this.deps.store.remove([this.draftKey()]);
+    this.aiToken++;
     this.set({
+      ai: null,
       mode: 'recall',
       draft: '',
       peeks: 0,
@@ -306,6 +322,37 @@ export class RecallSession {
 
   toggleShowDoc(): void {
     if (this.s.mode === 'review') this.set({ showingDoc: !this.s.showingDoc });
+  }
+
+  /** Whether an AI check can run (results shown and the background is reachable). */
+  get canRunAi(): boolean {
+    return !!this.deps.runAi && this.s.mode === 'review' && !!this.s.result;
+  }
+
+  /** Run the AI check on the results being shown. The local grade is already visible. */
+  async runAi(): Promise<void> {
+    const result = this.s.result;
+    if (!this.deps.runAi || this.s.mode !== 'review' || !result) return;
+    if (this.s.ai?.status === 'loading') return;
+    const token = ++this.aiToken;
+    this.set({ ai: { status: 'loading' } });
+    let reply: AiCheckReply;
+    try {
+      reply = await this.deps.runAi({
+        source: this.sourceText(),
+        recall: this.s.draft,
+        local: { overall: result.overall, coverage: result.coverage, accuracy: result.accuracy },
+        detail: this.deps.getSettings().aiDetail,
+      });
+    } catch {
+      reply = { ok: false, error: 'Could not reach the AI check. Reload the page and try again.' };
+    }
+    if (token !== this.aiToken) return; // results changed meanwhile
+    this.set({
+      ai: reply.ok
+        ? { status: 'done', report: reply.report }
+        : { status: 'error', error: reply.error },
+    });
   }
 
   /**
@@ -328,7 +375,9 @@ export class RecallSession {
       peeks: a.peeks,
       peekPenalty: this.deps.getSettings().peekPenalty,
     });
+    this.aiToken++;
     this.set({
+      ai: null,
       mode: 'review',
       scopeId,
       draft: a.recall,

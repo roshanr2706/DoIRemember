@@ -1,6 +1,8 @@
+import { API_ORIGIN_PATTERN } from '../ai/client';
 import { parseDocUrl } from '../docs/docId';
 import {
   COMMANDS,
+  type BackgroundMessage,
   isStateBroadcast,
   type ContentMessage,
   type ContentReply,
@@ -38,6 +40,12 @@ export interface PanelApi {
   shortcuts(): Promise<Shortcuts>;
   openShortcutsPage(): void;
   reloadTab(tabId: number): void;
+  /** Ask for the optional api.deepseek.com permission. Call straight from a click. */
+  requestAiPermission(): Promise<boolean>;
+  hasAiPermission(): Promise<boolean>;
+  /** Message the background (AI calls; it alone reads the API key). */
+  sendBackground(msg: BackgroundMessage): Promise<unknown>;
+  openUrl(url: string): void;
 }
 
 export function browserPanelApi(): PanelApi {
@@ -90,5 +98,9 @@ export function browserPanelApi(): PanelApi {
     },
     openShortcutsPage: () => void browser.tabs.create({ url: 'chrome://extensions/shortcuts' }),
     reloadTab: (tabId) => void browser.tabs.reload(tabId),
+    requestAiPermission: () => browser.permissions.request({ origins: [API_ORIGIN_PATTERN] }),
+    hasAiPermission: () => browser.permissions.contains({ origins: [API_ORIGIN_PATTERN] }),
+    sendBackground: (msg) => browser.runtime.sendMessage(msg),
+    openUrl: (url) => void browser.tabs.create({ url }),
   };
 }

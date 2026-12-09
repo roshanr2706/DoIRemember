@@ -20,6 +20,7 @@ function state(patch: Partial<PanelState> = {}): PanelState {
     peeks: 0,
     draftWords: 0,
     lastScore: null,
+    ai: null,
     ...patch,
   };
 }
@@ -42,7 +43,12 @@ function attempt(patch: Partial<Attempt> = {}): Attempt {
 }
 
 function fakeApi(
-  opts: { tab?: boolean; fail?: boolean; reply?: (m: ContentMessage) => ContentReply } = {},
+  opts: {
+    tab?: boolean;
+    fail?: boolean;
+    reply?: (m: ContentMessage) => ContentReply;
+    grant?: boolean;
+  } = {},
 ) {
   let broadcast: (s: PanelState, tabId: number | undefined) => void = () => {};
   let tabChange: () => void = () => {};
@@ -63,6 +69,10 @@ function fakeApi(
     shortcuts: async () => ({ toggle: 'Alt+Shift+R', peek: 'not set' }),
     openShortcutsPage: vi.fn(),
     reloadTab: vi.fn(),
+    requestAiPermission: vi.fn(async () => opts.grant ?? true),
+    hasAiPermission: async () => false,
+    sendBackground: vi.fn(async () => ({ ok: true, message: 'The key works.' })),
+    openUrl: vi.fn(),
   };
   return {
     api,
@@ -186,5 +196,44 @@ describe('PanelController', () => {
     ok = true;
     await c.usePaste();
     expect(c.model).toMatchObject({ pasteOpen: false, pasteText: '', error: null });
+  });
+
+  it('turning the AI check on asks for the DeepSeek permission first', async () => {
+    const f = fakeApi({ grant: false });
+    const c = new PanelController(f.api);
+    await c.init();
+    await c.setAiEnabled(true);
+    expect(f.api.requestAiPermission).toHaveBeenCalled();
+    expect(c.model.settings.aiEnabled).toBe(false);
+    expect(c.model.aiNotice).toMatch(/permission/);
+
+    const g = fakeApi({ grant: true });
+    const d = new PanelController(g.api);
+    await d.init();
+    await d.setAiEnabled(true);
+    expect(d.model).toMatchObject({ aiPermission: true, aiNotice: null });
+    expect(await g.api.syncStore.get('settings')).toMatchObject({ aiEnabled: true });
+    await d.setAiEnabled(false);
+    expect(d.model.settings.aiEnabled).toBe(false);
+  });
+
+  it('keeps the key in local storage only and tests it through the background', async () => {
+    const f = fakeApi();
+    const c = new PanelController(f.api);
+    await c.init();
+    c.setAiKeyDraft('  sk-abc ');
+    await c.testAiKey();
+    expect(await f.api.localStore.get('deepseekApiKey')).toBe('sk-abc');
+    expect(JSON.stringify(await f.api.syncStore.getAll())).not.toContain('sk-abc');
+    expect(f.api.sendBackground).toHaveBeenCalledWith({ type: 'ai/testKey' });
+    expect(c.model.aiKeyTest).toEqual({ ok: true, message: 'The key works.' });
+  });
+
+  it('loads a saved key on start', async () => {
+    const f = fakeApi();
+    await f.api.localStore.set('deepseekApiKey', 'sk-saved');
+    const c = new PanelController(f.api);
+    await c.init();
+    expect(c.model.aiKey).toBe('sk-saved');
   });
 });

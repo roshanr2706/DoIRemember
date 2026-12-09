@@ -1,8 +1,10 @@
+import { handleBackgroundMessage } from '../src/lib/ai/background';
+import { getApiKey } from '../src/lib/ai/keyStore';
 import { docModelFromText } from '../src/lib/docs/parseExport';
 import { DocLoadError } from '../src/lib/docs/exportFetch';
 import type { LoadedDoc } from '../src/lib/docs/docCache';
 import { Overlay } from '../src/lib/overlay/overlay';
-import { RecallSession } from '../src/lib/overlay/session';
+import { RecallSession, type SessionDeps } from '../src/lib/overlay/session';
 import { DEFAULT_SETTINGS, loadSettings, type Settings } from '../src/lib/storage/settings';
 import { memoryStore, type KeyValueStore } from '../src/lib/storage/store';
 
@@ -24,6 +26,54 @@ for (const line of DOC.split('\n')) {
 }
 
 let fail = false;
+let aiPermission = false;
+
+/** Stands in for api.deepseek.com: a canned answer after a short wait. Key "bad" gets a 401. */
+const fakeDeepSeek: typeof fetch = async (url, init) => {
+  await new Promise((r) => setTimeout(r, 900));
+  const auth = new Headers(init?.headers).get('Authorization') ?? '';
+  if (auth.endsWith(' bad')) return new Response('{}', { status: 401 });
+  if (String(url).endsWith('/user/balance')) {
+    return Response.json({
+      is_available: true,
+      balance_infos: [{ currency: 'USD', total_balance: '4.20' }],
+    });
+  }
+  const report = {
+    score: 58,
+    summary:
+      'You have the Calvin cycle and water splitting, but most of the opening section is missing.',
+    ideas: [
+      {
+        idea: 'Photosynthesis turns light into chemical energy',
+        status: 'missed',
+        importance: 'high',
+        note: 'The central definition.',
+      },
+      { idea: 'Happens in chloroplasts', status: 'missed', importance: 'medium', note: '' },
+      {
+        idea: 'Chlorophyll absorbs red and blue light',
+        status: 'missed',
+        importance: 'medium',
+        note: '',
+      },
+      { idea: 'Water is split, oxygen released', status: 'recalled', importance: 'high', note: '' },
+      {
+        idea: 'Calvin cycle builds glucose',
+        status: 'partial',
+        importance: 'high',
+        note: 'Mention NADPH as well as ATP.',
+      },
+      { idea: 'Ingenhousz, 1779', status: 'missed', importance: 'low', note: '' },
+    ],
+    errors: [],
+    extras: [],
+    study_tip: 'Start with the one-sentence definition; the rest hangs off it.',
+  };
+  return Response.json({
+    choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(report) } }],
+  });
+};
 let settings: Settings = { ...DEFAULT_SETTINGS };
 const localStore = memoryStore();
 
@@ -61,6 +111,16 @@ const session = new RecallSession({
     fromCache: false,
   }),
   getSettings: () => settings,
+  // Real background handler and client; only fetch is faked (see fakeDeepSeek).
+  runAi: async (input) =>
+    (await handleBackgroundMessage(
+      { type: 'ai/check', input },
+      {
+        getKey: () => getApiKey(local),
+        hasPermission: async () => aiPermission,
+        client: { fetch: fakeDeepSeek },
+      },
+    )) as Awaited<ReturnType<NonNullable<SessionDeps['runAi']>>>,
 });
 const overlay = new Overlay(session, { getSettings: () => settings });
 overlay.mount();
@@ -89,4 +149,25 @@ storageListeners.add((area) => {
   });
 });
 
-Object.assign(window, { session, playground: { session, local, sync, storageListeners } });
+const testKey = (key: string) =>
+  handleBackgroundMessage(
+    { type: 'ai/testKey' },
+    {
+      getKey: async () => key,
+      hasPermission: async () => aiPermission,
+      client: { fetch: fakeDeepSeek },
+    },
+  );
+
+Object.assign(window, {
+  session,
+  playground: {
+    session,
+    local,
+    sync,
+    storageListeners,
+    grantAi: () => (aiPermission = true),
+    hasAi: () => aiPermission,
+    testKey: async () => testKey(await getApiKey(local)),
+  },
+});

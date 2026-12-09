@@ -274,6 +274,8 @@ export function reviewView(session: RecallSession, result: GradeResult): HTMLEle
     'div',
     { class: 'dir-view dir-review-view', tabindex: '-1' },
     header,
+    // The overlay fills this with the AI check (updated in place, see Overlay.renderAi).
+    h('div', { class: 'dir-ai-slot' }),
     keyTerms,
     legend,
     h('div', { class: 'dir-cols' }, sourceCol, recallCol),

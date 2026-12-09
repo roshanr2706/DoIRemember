@@ -13,6 +13,9 @@ interface Playground {
   local: KeyValueStore;
   sync: KeyValueStore;
   storageListeners: Set<(area: 'local' | 'sync', keys: string[]) => void>;
+  grantAi: () => boolean;
+  hasAi: () => boolean;
+  testKey: () => Promise<unknown>;
 }
 
 // The parent page's module may run after this one.
@@ -50,6 +53,10 @@ const api: PanelApi = {
   shortcuts: async () => ({ toggle: 'Alt+Shift+R', peek: 'Alt+Shift+P' }),
   openShortcutsPage: () => alert('Opens chrome://extensions/shortcuts in the extension.'),
   reloadTab: () => parent.location.reload(),
+  requestAiPermission: async () => pg.grantAi(),
+  hasAiPermission: async () => pg.hasAi(),
+  sendBackground: () => pg.testKey(),
+  openUrl: (url) => window.open(url, '_blank'),
 };
 
 const root = document.getElementById('app')!;

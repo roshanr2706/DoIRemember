@@ -133,16 +133,19 @@ Import from `src/lib/grading` (the `index.ts` barrel). **No DOM or chrome APIs**
 
 ## 4. AI check (optional)
 
-- **Provider: DeepSeek, model `deepseek-flash`** (DeepSeek's current Flash model; legacy alias `deepseek-v4-flash` still accepted). Cheap: roughly $0.30 in / $1.20 out per million tokens at peak, so about 0.3¢ per typical check. The model name is a constant in `src/lib/ai/client.ts` (not a user setting) so it's easy to update when DeepSeek renames models.
+- **Provider: DeepSeek, model `deepseek-flash`** (served by DeepSeek-V4.1-Flash; the retired `deepseek-v4-flash` id is still accepted). Cheap: $0.30 in (cache miss) / $1.20 out per million tokens at peak, half that off-peak, so well under 1¢ per typical check. The model name is a constant in `src/lib/ai/client.ts` (not a user setting) so it's easy to update when DeepSeek renames models.
 - **Off by default.** Settings: `AI check` toggle, `DeepSeek API key` (password field, with show/hide and "Test key"), `Feedback detail` (brief/detailed). Link to `https://platform.deepseek.com/api_keys` for getting a key.
 - Turning it on requests the optional host permission for `api.deepseek.com`.
 - The call runs in the **background service worker** (keeps the key out of the Docs page context). The content script and side panel send a `runAiCheck` message with `{ source, recall, localResult }`.
-- Request: `POST https://api.deepseek.com/chat/completions`, header `Authorization: Bearer <key>`, body `{ model: "deepseek-flash", messages: [system, user], response_format: { type: "json_object" }, temperature: 0.2, max_tokens: 4000, stream: false }`.
+- Request: `POST https://api.deepseek.com/chat/completions`, header `Authorization: Bearer <key>`, body `{ model: "deepseek-flash", messages: [system, user], response_format: { type: "json_object" }, thinking: { type: "disabled" }, temperature: 0.2, max_tokens: 3000 (brief) / 6000 (detailed), stream: false }`.
+  - **Thinking is on by default** for `deepseek-flash` (effort high). We turn it off: grading doesn't need it, and it is slower, costs more, and ignores `temperature`.
+  - Source over 60,000 characters (or recall over 30,000) is refused before calling: "pick a smaller part".
   - JSON mode requires the word "json" in the prompt and an example of the output shape; the prompt below includes both.
   - JSON mode can occasionally return empty `content`. Validate the parsed object against the schema (hand-written type guard, no extra dependency); on empty or invalid output, retry once, then show "AI check failed, try again".
   - Check `choices[0].finish_reason`: `length` means truncated (show an error, don't render partial JSON).
   - Errors by HTTP status: 401 → "Check your API key", 402 → "Your DeepSeek balance is empty", 429 → "Too many requests, try again shortly", 5xx/503 → "DeepSeek is busy, try again", network failure → offline message. Use an `AbortController` timeout of about 60s.
-  - Verify these API details against `https://api-docs.deepseek.com` when implementing M6; record any differences here.
+  - **Test key** uses `GET /user/balance` (no tokens spent): 200 + `is_available` says whether the key works and the balance can pay; 401 = bad key.
+  - Verified against `https://api-docs.deepseek.com` on 2026-12-09 (models, JSON mode, thinking mode, error codes, pricing, balance endpoint). Not yet called with a real key; do that in the M7 manual pass.
 - Show the AI result **next to** the local grade. The local grade is always computed first and never waits on the AI.
 - Privacy note in settings: "When AI check is on, the selected doc text and your recall are sent to DeepSeek using your key."
 
@@ -331,11 +334,16 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M6 — AI check (optional)
 
-- [ ] Settings: toggle, DeepSeek key (local only), test key, detail level, privacy note
-- [ ] Optional host permission request for `api.deepseek.com` when enabling
-- [ ] Background DeepSeek client (`fetch`, `deepseek-flash`, JSON mode) with the §4.1 prompt, schema validation, one retry on empty/invalid JSON, status-based error messages, timeout
-- [ ] Render AI report in the review view and the side panel; local grade never blocked
-- [ ] Unit tests for prompt building, response validation and error mapping (`fetch` mocked)
+- [x] Settings: toggle, DeepSeek key (local only), test key, detail level, privacy note
+  - note: in the panel's Settings. Key field is a password input with Show/Hide, saved to `storage.local` (`deepseekApiKey`) on change; "Get a key" opens platform.deepseek.com.
+- [x] Optional host permission request for `api.deepseek.com` when enabling
+  - note: requested straight from the toggle's click; refused = toggle stays off with an explanation. The background also checks the permission before every call.
+- [x] Background DeepSeek client (`fetch`, `deepseek-flash`, JSON mode) with the §4.1 prompt, schema validation, one retry on empty/invalid JSON, status-based error messages, timeout
+  - note: `src/lib/ai/` = `prompt.ts`, `report.ts` (`parseAiReport`: repairs small slips, drops bad items, rejects wrong shapes), `client.ts`, `background.ts` (`handleBackgroundMessage`), `keyStore.ts`, `render.ts`. **Never called with a real key yet** (M7).
+- [x] Render AI report in the review view and the side panel; local grade never blocked
+  - note: runs automatically after Check when the AI check is on; "Check with AI" / retry buttons otherwise (also for past attempts opened from history). Drawn into its own slot so the results view isn't rebuilt. Late answers for results that changed are dropped. AI results are not saved to history.
+- [x] Unit tests for prompt building, response validation and error mapping (`fetch` mocked)
+  - note: `tests/ai/`, plus session, overlay and panel tests. The playground fakes `fetch` only (real handler and client); key `bad` simulates a 401.
 
 ### M7 — Polish & ship
 
@@ -358,15 +366,16 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ## 8. Risks & mitigations
 
-| Risk                                                 | Mitigation                                                                                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Docs DOM selectors change                            | Only one selector is used (for overlay placement), with a full-viewport fallback. Text comes from the export endpoint, not the DOM |
-| Export blocked (download/copy disabled by the owner) | Clear message + "Paste source" fallback                                                                                            |
-| Huge docs → slow grading                             | Scope to a section; alignment is O(S·R) on units (fine for a few hundred units); show a warning above ~20k words                   |
-| API key exposure                                     | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.deepseek.com`       |
-| DeepSeek renames or retires the model                | Model name is one constant; errors from an unknown model show a clear message                                                      |
-| Tab conflicts with Docs                              | Tab is handled only inside our own textarea; the global toggle uses `chrome.commands`                                              |
-| MV3 service worker sleeps mid-request                | AI call is a single request; on failure, show a retry button                                                                       |
+| Risk                                                                                 | Mitigation                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API key readable by content scripts (`storage.local` is shared with them by default) | Our content script never reads it, and the key is only used in the background. The Docs page itself can't reach extension storage. Revisit `storage.local.setAccessLevel` if we ever need stricter isolation |
+| Docs DOM selectors change                                                            | Only one selector is used (for overlay placement), with a full-viewport fallback. Text comes from the export endpoint, not the DOM                                                                           |
+| Export blocked (download/copy disabled by the owner)                                 | Clear message + "Paste source" fallback                                                                                                                                                                      |
+| Huge docs → slow grading                                                             | Scope to a section; alignment is O(S·R) on units (fine for a few hundred units); show a warning above ~20k words                                                                                             |
+| API key exposure                                                                     | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.deepseek.com`                                                                                 |
+| DeepSeek renames or retires the model                                                | Model name is one constant; errors from an unknown model show a clear message                                                                                                                                |
+| Tab conflicts with Docs                                                              | Tab is handled only inside our own textarea; the global toggle uses `chrome.commands`                                                                                                                        |
+| MV3 service worker sleeps mid-request                                                | AI call is a single request; on failure, show a retry button                                                                                                                                                 |
 
 ---
 
@@ -379,4 +388,5 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
+- 2026-12-09: M6: thinking mode disabled for the AI check; "Test key" uses the free `/user/balance` endpoint; inputs capped at 60k/30k characters; brief/detailed set `max_tokens` 3000/6000. The recall text is fenced so it can't close the prompt's `<recall>` tag.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

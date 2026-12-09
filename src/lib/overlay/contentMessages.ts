@@ -19,6 +19,7 @@ export function panelState(session: RecallSession): PanelState {
     peeks: s.peeks,
     draftWords: countWords(s.draft),
     lastScore: s.result ? { overall: s.result.overall, band: s.result.band } : null,
+    ai: s.ai,
   };
 }
 
@@ -60,6 +61,10 @@ export async function handleContentMessage(
         break;
       case 'recall/paste':
         await session.usePastedText(msg.text);
+        break;
+      case 'recall/runAi':
+        // Reply right away with "loading"; the answer arrives as a state broadcast.
+        void session.runAi();
         break;
       case 'recall/showAttempt':
         await session.showAttempt(msg.attempt);

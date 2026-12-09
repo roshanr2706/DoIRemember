@@ -4,13 +4,13 @@ import type { LoadedDoc } from '../../src/lib/docs/docCache';
 import { docModelFromText } from '../../src/lib/docs/parseExport';
 import { renderMarked } from '../../src/lib/overlay/dom';
 import { Overlay } from '../../src/lib/overlay/overlay';
-import { RecallSession } from '../../src/lib/overlay/session';
+import { RecallSession, type SessionDeps } from '../../src/lib/overlay/session';
 import { DEFAULT_SETTINGS, type Settings } from '../../src/lib/storage/settings';
 import { memoryStore } from '../../src/lib/storage/store';
 
 const TEXT = 'Cells are the basic unit of life. Mitochondria make ATP for the cell.';
 
-function setup(settings: Partial<Settings> = {}) {
+function setup(settings: Partial<Settings> = {}, runAi?: SessionDeps['runAi']) {
   const s: Settings = { ...DEFAULT_SETTINGS, ...settings };
   const loaded: LoadedDoc = {
     model: docModelFromText(TEXT, 'Bio'),
@@ -25,6 +25,7 @@ function setup(settings: Partial<Settings> = {}) {
     savePasted: async () => loaded,
     getSettings: () => s,
     saveDelayMs: 0,
+    runAi,
   });
   const overlay = new Overlay(session, { getSettings: () => s });
   overlay.mount(document.body);
@@ -156,6 +157,41 @@ describe('Overlay', () => {
     session.setDraft('Cells are the basic unit of life.');
     await session.check();
     expect(cover.classList.contains('dir-blur')).toBe(false);
+  });
+
+  it('fills in the AI check without rebuilding the results', async () => {
+    let resolve!: (r: Awaited<ReturnType<NonNullable<SessionDeps['runAi']>>>) => void;
+    const { q, session } = setup({ aiEnabled: true }, () => new Promise((r) => (resolve = r)));
+    await session.open();
+    session.setDraft('Cells are the basic unit of life.');
+    await session.check();
+    const view = q('.dir-review-view');
+    expect(q('.dir-ai-slot')!.textContent).toMatch(/Asking DeepSeek/);
+    resolve({
+      ok: true,
+      report: {
+        score: 77,
+        summary: 'Solid.',
+        ideas: [
+          { idea: 'Cells are units of life', status: 'recalled', importance: 'high', note: '' },
+        ],
+        errors: [],
+        extras: [],
+        study_tip: 'Add the energy part.',
+      },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(q('.dir-review-view')).toBe(view);
+    expect(q('.dir-ai-score')!.textContent).toBe('77');
+    expect(q('.dir-ai-tip')!.textContent).toContain('Add the energy part.');
+  });
+
+  it('offers a manual AI check only when the AI check is turned on', async () => {
+    const off = setup({ aiEnabled: false }, async () => ({ ok: false, error: 'x' }));
+    await off.session.open();
+    off.session.setDraft('Cells.');
+    await off.session.check();
+    expect(off.q('.dir-ai-run')).toBeNull();
   });
 
   it('hides the pill when showPill is off', () => {

@@ -35,7 +35,7 @@ Active recall for Google Docs: cover the doc, type what you remember, and see wh
 > • The key words you left out, and lines you wrote that aren't in the doc
 > • A score that counts ideas, not exact wording, so paraphrases, typos and a different order still count
 > • Peek when you're stuck (it costs a couple of points)
-> • Study the whole doc or one part, picked by heading
+> • Study the whole doc, one part picked by heading, or just write about any passage and let it find which part you meant
 > • Your attempts are saved, so you can see your progress
 >
 > Optional: add your own DeepSeek API key for AI feedback on meaning, mistakes and what to study next.

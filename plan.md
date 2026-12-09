@@ -349,6 +349,11 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 - [ ] Manual test pass on real Docs (long doc, doc with tabs, view-only doc, download-disabled doc)
   - check: real export status codes for each case match `exportFetch.ts`; multi-tab docs (does export include all tabs, and does `?tab=` matter?); capture a real export as a test fixture
+  - note (2026-12-09, Claude driving the user's Chrome on test docs it created):
+    - **Works on real Docs:** export fetch (200) and parsing; cover placement under toolbar + ruler; typing goes to our textarea, not Docs; Tab grades without leaking to Docs; Show doc / Esc / Esc; focus returns to Docs' typing frame on close. Real export saved as `tests/fixtures/docs-export-real.html`.
+    - **Long doc** (~6,400 words, 257 parts with repeated headings): text loads in 0.5 s, grading 384 sentences takes 0.23 s, part ids unique.
+    - **Doc with tabs: bug found and fixed.** The plain export joins all tabs with no marker (tab 2 landed under tab 1's last heading). Now exports `&tab=<id>` from the page URL, keys data per tab (`docKeyOf`), and swaps sessions on an in-page tab switch (`wxt:locationchange`). Verified on the real doc.
+    - **Not testable from automation:** `chrome.commands` shortcuts (synthetic keys don't reach Chrome's accelerators), the side panel (`chrome-extension://` pages can't be opened by the tool), view-only and download-disabled docs (need a doc owned by someone else), signed-out errors, a real DeepSeek call. Left for the user.
 - [x] Accessibility: focus handling, ARIA labels, keyboard-only flow
   - note: the cover traps Tab/Shift+Tab inside itself (it is `aria-modal`) and gives focus back to where it was on close. Shift+Tab = "Keep editing" only when focus is on the results themselves, so keyboard users can step back through buttons. From the recall box, Shift+Tab reaches the header controls; Tab/Ctrl+Enter check, Esc closes, Alt+Shift+P peeks. Results and loading screens are labelled/announced. Checked with real key presses in the playground; **not yet with a screen reader**.
 - [ ] Real icons + store screenshots
@@ -392,6 +397,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - 2026-12-08: M3 overlay: scope picker + reload button live in the overlay header too (works before the side panel exists). Dev playground (`pnpm playground`, port 5179) mounts the real overlay over a fake Docs layout for visual checks.
 - 2026-12-08: M4: side panel talks to the Docs tab only through `ContentMessage`s (the session stays in the content script; the panel is a remote control). No `tabs` or `scripting` permission needed: host permission lets the background see Docs tab URLs.
 - 2026-12-08: M5: the blur cover applies only while typing; results always get a solid background (small text over a blurred page was hard to read). Refresh while the cover is closed loads quietly instead of flashing a loading cover.
+- 2026-12-09: M7: doc tabs are handled one tab at a time (export `&tab=`, data keyed per tab; the first tab keeps the plain doc id so existing data still matches).
 - 2026-12-09: M7: dropped the unused `activeTab` permission (fewer permissions to justify in review). Store listing icon generated with padding.
 - 2026-12-09: M6: thinking mode disabled for the AI check; "Test key" uses the free `/user/balance` endpoint; inputs capped at 60k/30k characters; brief/detailed set `max_tokens` 3000/6000. The recall text is fenced so it can't close the prompt's `<recall>` tag.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

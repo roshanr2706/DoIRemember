@@ -1,4 +1,4 @@
-import type { DocRef } from './docId';
+import { docKeyOf, type DocRef } from './docId';
 import { fetchExportHtml, type FetchLike } from './exportFetch';
 import { docModelFromText, parseExportHtml } from './parseExport';
 import type { KeyValueStore } from '../storage/store';
@@ -31,7 +31,8 @@ export interface LoadDocOptions {
   now?: number;
 }
 
-const keyFor = (docId: string) => `${KEY_PREFIX}${docId}`;
+/** `docKey` from `docKeyOf` (one per doc tab). */
+const keyFor = (docKey: string) => `${KEY_PREFIX}${docKey}`;
 
 /** "My notes - Google Docs" -> "My notes" */
 export function titleFromTabTitle(tabTitle: string): string {
@@ -57,7 +58,7 @@ async function prune(store: KeyValueStore, now: number, keep: string): Promise<v
  */
 export async function loadDoc(ref: DocRef, opts: LoadDocOptions): Promise<LoadedDoc> {
   const { store, refresh = false, now = Date.now() } = opts;
-  const key = keyFor(ref.docId);
+  const key = keyFor(docKeyOf(ref));
 
   if (!refresh) {
     const cached = await store.get<CachedDoc>(key);
@@ -79,7 +80,7 @@ export async function loadDoc(ref: DocRef, opts: LoadDocOptions): Promise<Loaded
 
 /** Fallback: use pasted text for this doc (or any page) instead of the export. */
 export async function savePastedDoc(
-  docId: string,
+  docKey: string,
   text: string,
   store: KeyValueStore,
   title?: string,
@@ -90,10 +91,10 @@ export async function savePastedDoc(
     fetchedAt: now,
     source: 'paste',
   };
-  await store.set(keyFor(docId), entry);
+  await store.set(keyFor(docKey), entry);
   return entry;
 }
 
-export async function clearCachedDoc(docId: string, store: KeyValueStore): Promise<void> {
-  await store.remove([keyFor(docId)]);
+export async function clearCachedDoc(docKey: string, store: KeyValueStore): Promise<void> {
+  await store.remove([keyFor(docKey)]);
 }

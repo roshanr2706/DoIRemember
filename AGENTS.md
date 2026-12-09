@@ -50,6 +50,8 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - **MV3 service worker** can be stopped at any time. Don't keep state in globals; use `chrome.storage`.
 - **API key**: `chrome.storage.local` only (never `sync`), never logged, never sent to the content script, only used in the background toward `api.deepseek.com`.
 - **DeepSeek API** (see plan §4): OpenAI-compatible `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer <key>`, model **`deepseek-flash`** (one constant in `src/lib/ai/client.ts`). Plain `fetch`, no SDK. JSON mode (`response_format: {type: "json_object"}`) **requires the word "json" and an example shape in the prompt**, and can return empty content: validate, retry once. Check `finish_reason === "length"`. Map 401/402/429/5xx to friendly messages. **Thinking is on by default** for `deepseek-flash`; we send `thinking: {type: "disabled"}`. Key tests use `GET /user/balance` (free). Old aliases `deepseek-chat`/`deepseek-reasoner` are retired; don't use them.
+- **No top-level `interface`/`type` declarations in `src/entrypoints/*.ts`**: WXT 0.21 + Vite 8 then fails the build with "Cannot read properties of undefined (reading 'get')". Put types in `src/lib/` or infer them.
+- Docs **tabs**: the plain export joins all tabs with no marker. Always export one tab (`&tab=` from the page URL, `exportUrl`), and key drafts/history/cache with `docKeyOf(ref)`.
 - Permissions are kept small on purpose (easy install, store review). Ask before adding any; `api.deepseek.com` is an **optional** host permission.
 
 ## Conventions

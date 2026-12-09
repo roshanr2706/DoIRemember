@@ -1,4 +1,4 @@
-export { exportUrl, parseDocUrl, type DocRef } from './docId';
+export { docKeyOf, exportUrl, parseDocUrl, type DocRef } from './docId';
 export {
   DOC_ERROR_MESSAGES,
   DocLoadError,

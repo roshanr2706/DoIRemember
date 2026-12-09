@@ -106,3 +106,31 @@ describe('docModelFromText (paste fallback)', () => {
     expect(m.sections).toEqual([{ id: 'intro', heading: '', level: 0, blocks: ['One.', 'Two.'] }]);
   });
 });
+
+describe('parseExportHtml on a real Docs export', () => {
+  const model = parseExportHtml(readFileSync('tests/fixtures/docs-export-real.html', 'utf8'));
+
+  it('finds the headings and their nesting', () => {
+    expect(model.sections.map((s) => [s.heading, s.level])).toEqual([
+      ['Photosynthesis', 1],
+      ['Light reactions', 2],
+      ['Calvin cycle', 2],
+      ['History', 1],
+    ]);
+  });
+
+  it('gives the same parts and word counts the extension showed on the real doc', () => {
+    expect(sectionOptions(model).map((o) => [o.label, o.words])).toEqual([
+      ['Photosynthesis', 64],
+      ['Light reactions', 17],
+      ['Calvin cycle', 13],
+      ['History', 12],
+    ]);
+  });
+
+  it('grades only body text, not headings', () => {
+    const text = scopeText(model, null);
+    expect(text).toContain('Jan Ingenhousz');
+    expect(text).not.toMatch(/^Photosynthesis$/m);
+  });
+});

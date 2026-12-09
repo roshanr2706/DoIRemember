@@ -242,7 +242,7 @@ DoIRemember/
 │  │  └─ sidepanel/          # index.html, main.ts, styles.css
 │  ├─ lib/
 │  │  ├─ grading/            # normalize, tokenize, stem, segment, weights, similarity, align, diff, grade.ts
-│  │  ├─ docs/               # docId.ts, exportFetch.ts, parseExport.ts (HTML → DocModel)
+│  │  ├─ docs/               # docId.ts, exportFetch.ts, parseExport.ts (HTML → DocModel), docCache.ts, current.ts
 │  │  ├─ overlay/            # overlay.ts (shadow DOM), recallView.ts, reviewView.ts, styles.css
 │  │  ├─ ai/                 # prompt.ts, schema.ts, client.ts
 │  │  ├─ storage/            # settings.ts, history.ts, secrets.ts
@@ -282,11 +282,15 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ### M2 — Doc text extraction
 
-- [ ] Parse doc ID from URL (incl. `/u/0/`, `/edit`, `?tab=` variants) + tests
-- [ ] Fetch `export?format=html` from the content script; handle 401/403 (no access / download disabled) with a clear message
-- [ ] Parse export HTML → `DocModel` with sections by heading + tests (fixture HTML)
-- [ ] Cache per doc with "Refresh"
-- [ ] "Paste source" fallback path
+- [x] Parse doc ID from URL (incl. `/u/0/`, `/edit`, `?tab=` variants) + tests
+  - note: keeps the `/u/N` account prefix so multi-account users fetch with the right login. Published (`/d/e/…/pub`) links are rejected.
+- [x] Fetch `export?format=html` from the content script; handle 401/403 (no access / download disabled) with a clear message
+  - note: `redirect: 'manual'` so a sign-in redirect becomes a "signed out" error instead of a CORS failure. Status mapping (403 = download disabled, 404 = no access) is from expectation, **not yet verified on a real doc**; check in the M7 manual pass.
+- [x] Parse export HTML → `DocModel` with sections by heading + tests (fixture HTML)
+  - note: fixture in `tests/fixtures/docs-export.html` is modelled on Docs' export format, not a captured real export. Replace it with a real one (any test doc) during the M7 manual pass.
+- [x] Cache per doc with "Refresh"
+- [x] "Paste source" fallback path
+  - note: storage and parsing done (`savePastedDoc`, `#` lines = headings); the paste box itself is built in M5.
 
 ### M3 — Overlay (cover + recall + review)
 
@@ -322,6 +326,7 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 ### M7 — Polish & ship
 
 - [ ] Manual test pass on real Docs (long doc, doc with tabs, view-only doc, download-disabled doc)
+  - check: real export status codes for each case match `exportFetch.ts`; multi-tab docs (does export include all tabs, and does `?tab=` matter?); capture a real export as a test fixture
 - [ ] Accessibility: focus handling, ARIA labels, keyboard-only flow
 - [ ] Real icons + store screenshots
 - [ ] `README.md`: install (load unpacked now; Web Store later), usage, privacy
@@ -355,4 +360,5 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 - 2026-12-08: Export endpoint over Docs API/OAuth (no OAuth = easier install). WXT + TS + Vitest. Vanilla DOM UI. Local idea-unit grading first; AI optional via the user's own Anthropic key, default model `claude-opus-5-5`.
 - 2026-12-08: M1 grading refinements (see §3): containment instead of Dice; length-proportional recall-unit capacity (handles run-on recall); fuzzy matching only for 5+ letter words with the same first letter, never numbers; credit curve with thresholds; overall = coverage × (0.8 + 0.2 × accuracy) instead of a weighted sum; missing key term caps a unit's credit; irregular-form table in the stemmer.
+- 2026-12-08: M2 doc model: sections keyed by heading slug (dupes get `-2`), text before the first heading is an `intro` section; list items become `- ` lines and table rows `cell; cell` lines; comments and footnotes dropped. A section's scope includes its subsections but not its own heading. Export cache: 10 min TTL in `storage.local`, pruned after a day; pasted text wins until Refresh.
 - 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

@@ -9,7 +9,7 @@ Everything the developer dashboard asks for, ready to paste. Not shipped in the 
 - [ ] Bump `version` in `package.json` for each new upload
 - [ ] Developer account registered (one-time fee) and email verified
 - [x] Privacy policy at a public URL: https://github.com/roshanr2706/DoIRemember/blob/main/PRIVACY.md
-- [ ] 1–5 screenshots, 1280×800 or 640×400 PNG/JPEG, taken on a real Google Doc: covered doc with typing, results view, side panel, AI report
+- [x] Screenshots (1280×800 PNG, real Google Doc): `store/screenshots/1-recall.png`, `store/screenshots/2-results.png`. Side panel / AI report shots optional.
 - [ ] Small promo tile 440×280 (optional but recommended)
 
 ## Store listing

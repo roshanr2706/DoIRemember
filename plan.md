@@ -360,7 +360,8 @@ Check items off as they are finished (in the same commit). Each milestone ends w
     - **Not testable from automation:** `chrome.commands` shortcuts (synthetic keys don't reach Chrome's accelerators), the side panel (`chrome-extension://` pages can't be opened by the tool), view-only and download-disabled docs (need a doc owned by someone else), signed-out errors, a real DeepSeek call. Left for the user.
 - [x] Accessibility: focus handling, ARIA labels, keyboard-only flow
   - note: the cover traps Tab/Shift+Tab inside itself (it is `aria-modal`) and gives focus back to where it was on close. Shift+Tab = "Keep editing" only when focus is on the results themselves, so keyboard users can step back through buttons. From the recall box, Shift+Tab reaches the header controls; Tab/Ctrl+Enter check, Esc closes, Alt+Shift+P peeks. Results and loading screens are labelled/announced. Checked with real key presses in the playground; **not yet with a screen reader**.
-- [ ] Real icons + store screenshots
+- [x] Real icons + store screenshots
+  - note: screenshots are 1280×800 PNGs in `store/screenshots/`, captured on the real test doc.
   - note: icons done (`scripts/make-icons.mjs`: page with a yellow cover card and a check mark; `store/icon-128.png` has the store's 16 px padding). Screenshots still to take on a real Google Doc (1280×800), see `store/SUBMISSION.md`.
 - [x] `README.md`: install (load unpacked now; Web Store later), usage, privacy
   - note: plus `PRIVACY.md`, the store's privacy policy URL now that the repo is public: https://github.com/roshanr2706/DoIRemember/blob/main/PRIVACY.md. README has a plain-language "How it works".

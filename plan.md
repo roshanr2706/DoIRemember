@@ -1,6 +1,6 @@
 # DoIRemember — Implementation Plan
 
-A Chrome extension for active recall on Google Docs. You read a doc, hide it, type out everything you remember, and get a grade showing what you got, what you missed and what you added. An optional AI check (bring your own API key) gives feedback that understands meaning, not just wording.
+A Chrome extension for active recall on Google Docs. You read a doc, hide it, type out everything you remember, and get a grade showing what you got, what you missed and what you added. An optional AI check (bring your own DeepSeek API key) gives feedback that understands meaning, not just wording.
 
 > **How to use this file:** it is the source of truth for progress. Check items off (`- [x]`) **in the same commit** that finishes them. If you change the design, update the relevant section here first. See `AGENTS.md` for working rules.
 
@@ -60,12 +60,12 @@ Inject the overlay into the **top document** as a Shadow DOM host (so Docs CSS c
 - **WXT** (Vite-based MV3 framework): built-in entrypoints for side panel, content script and background, plus HMR and zip packaging for the Chrome Web Store.
 - **TypeScript** (strict). **Vanilla DOM + small helpers** for the UI. No React, to keep the bundle small and the code easy for agents to follow. (Preact is allowed later if the UI gets complex. Record that decision here if so.)
 - **Vitest** for unit tests (the grading engine is pure TS and fully tested).
-- **`@anthropic-ai/sdk`** for the AI check (called from the background service worker with `dangerouslyAllowBrowser: true`, because the user supplies their own key).
+- **Plain `fetch`** for the AI check against DeepSeek's OpenAI-compatible API (called from the background service worker, because the user supplies their own key). No SDK dependency.
 - Package manager: **pnpm** (npm works too; scripts must work with both).
 
 ### 2.4 Permissions (keep them small for easy install and store review)
 - `sidePanel`, `storage`, `activeTab`
-- `host_permissions`: `https://docs.google.com/*`, plus `https://api.anthropic.com/*` as an **optional** host permission requested only when the user turns on AI check
+- `host_permissions`: `https://docs.google.com/*`, plus `https://api.deepseek.com/*` as an **optional** host permission requested only when the user turns on AI check
 - Content script matches: `https://docs.google.com/document/*`
 
 ### 2.5 Storage
@@ -115,12 +115,18 @@ Lives in `src/lib/grading/` with **no DOM or chrome APIs**, so it runs in Vitest
 
 ## 4. AI check (optional)
 
-- **Off by default.** Settings: `AI check` toggle, `API key` (password field, with show/hide and "Test key"), `Model` (default `claude-opus-5-5`; `claude-sonnet-5-5` and `claude-haiku-5-5` can be picked as cheaper options), `Feedback detail` (brief/detailed).
-- Turning it on requests the optional host permission for `api.anthropic.com`.
+- **Provider: DeepSeek, model `deepseek-flash`** (DeepSeek's current Flash model; legacy alias `deepseek-v4-flash` still accepted). Cheap: roughly $0.30 in / $1.20 out per million tokens at peak, so about 0.3¢ per typical check. The model name is a constant in `src/lib/ai/client.ts` (not a user setting) so it's easy to update when DeepSeek renames models.
+- **Off by default.** Settings: `AI check` toggle, `DeepSeek API key` (password field, with show/hide and "Test key"), `Feedback detail` (brief/detailed). Link to `https://platform.deepseek.com/api_keys` for getting a key.
+- Turning it on requests the optional host permission for `api.deepseek.com`.
 - The call runs in the **background service worker** (keeps the key out of the Docs page context). The content script and side panel send a `runAiCheck` message with `{ source, recall, localResult }`.
-- Use `@anthropic-ai/sdk`: `client.messages.create` with **structured outputs** (`output_config.format` with a JSON schema) so the response parses reliably, `output_config.effort: "medium"`, `max_tokens ~16000`, and server-side refusal fallbacks (`fallbacks: "default"` + beta header `server-side-fallback-2026-07-01`) for Opus/Sonnet 5.5. Check `stop_reason` before reading content. Handle typed SDK errors (auth → "check your key", rate limit → "try again shortly", network → offline message).
+- Request: `POST https://api.deepseek.com/chat/completions`, header `Authorization: Bearer <key>`, body `{ model: "deepseek-flash", messages: [system, user], response_format: { type: "json_object" }, temperature: 0.2, max_tokens: 4000, stream: false }`.
+  - JSON mode requires the word "json" in the prompt and an example of the output shape; the prompt below includes both.
+  - JSON mode can occasionally return empty `content`. Validate the parsed object against the schema (hand-written type guard, no extra dependency); on empty or invalid output, retry once, then show "AI check failed, try again".
+  - Check `choices[0].finish_reason`: `length` means truncated (show an error, don't render partial JSON).
+  - Errors by HTTP status: 401 → "Check your API key", 402 → "Your DeepSeek balance is empty", 429 → "Too many requests, try again shortly", 5xx/503 → "DeepSeek is busy, try again", network failure → offline message. Use an `AbortController` timeout of about 60s.
+  - Verify these API details against `https://api-docs.deepseek.com` when implementing M6; record any differences here.
 - Show the AI result **next to** the local grade. The local grade is always computed first and never waits on the AI.
-- Privacy note in settings: "When AI check is on, the selected doc text and your recall are sent to Anthropic using your key."
+- Privacy note in settings: "When AI check is on, the selected doc text and your recall are sent to DeepSeek using your key."
 
 ### 4.1 Prompt (v1, stored in `src/lib/ai/prompt.ts`)
 
@@ -141,6 +147,17 @@ Weight ideas by importance to understanding the material: a central concept coun
 
 Be specific and brief. Quote short phrases, not whole paragraphs. Do not invent content that is not in SOURCE.
 A LOCAL_SCORE from a word-matching algorithm is included for reference only; use your own judgment.
+
+Respond with a single JSON object only, no markdown and no text outside it, in exactly this shape:
+{
+  "score": 0,
+  "summary": "",
+  "ideas": [{ "idea": "", "status": "recalled", "importance": "high", "note": "" }],
+  "errors": [{ "recall_quote": "", "source_quote": "", "explanation": "" }],
+  "extras": [""],
+  "study_tip": ""
+}
+"score" is an integer 0-100. "status" is one of "recalled", "partial", "missed". "importance" is one of "high", "medium", "low". Use empty arrays when there is nothing to list.
 ```
 
 **User:**
@@ -158,7 +175,7 @@ A LOCAL_SCORE from a word-matching algorithm is included for reference only; use
 Detail level: {{brief|detailed}}
 ```
 
-**Output schema (structured output):**
+**Output schema (validated in code with a type guard after `JSON.parse`):**
 ```json
 {
   "score": "integer 0-100, meaning-based recall score",
@@ -262,11 +279,11 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 - [ ] History list (per doc + scope) from `chrome.storage.local`; click to view a past review
 
 ### M6 — AI check (optional)
-- [ ] Settings: toggle, key (local only), test key, model, detail level, privacy note
-- [ ] Optional host permission request when enabling
-- [ ] Background AI client with the §4.1 prompt, structured output, refusal fallbacks, typed error handling
+- [ ] Settings: toggle, DeepSeek key (local only), test key, detail level, privacy note
+- [ ] Optional host permission request for `api.deepseek.com` when enabling
+- [ ] Background DeepSeek client (`fetch`, `deepseek-flash`, JSON mode) with the §4.1 prompt, schema validation, one retry on empty/invalid JSON, status-based error messages, timeout
 - [ ] Render AI report in the review view and the side panel; local grade never blocked
-- [ ] Unit tests for prompt building + response parsing (SDK mocked)
+- [ ] Unit tests for prompt building, response validation and error mapping (`fetch` mocked)
 
 ### M7 — Polish & ship
 - [ ] Manual test pass on real Docs (long doc, doc with tabs, view-only doc, download-disabled doc)
@@ -291,7 +308,8 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 | Docs DOM selectors change | Only one selector is used (for overlay placement), with a full-viewport fallback. Text comes from the export endpoint, not the DOM |
 | Export blocked (download/copy disabled by the owner) | Clear message + "Paste source" fallback |
 | Huge docs → slow grading | Scope to a section; alignment is O(S·R) on units (fine for a few hundred units); show a warning above ~20k words |
-| API key exposure | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.anthropic.com` |
+| API key exposure | Stored in `storage.local` only, used only in the service worker, never logged, never sent anywhere except `api.deepseek.com` |
+| DeepSeek renames or retires the model | Model name is one constant; errors from an unknown model show a clear message |
 | Tab conflicts with Docs | Tab is handled only inside our own textarea; the global toggle uses `chrome.commands` |
 | MV3 service worker sleeps mid-request | AI call is a single request; on failure, show a retry button |
 
@@ -299,3 +317,4 @@ Check items off as they are finished (in the same commit). Each milestone ends w
 
 ## 9. Decision log
 - 2026-12-08: Export endpoint over Docs API/OAuth (no OAuth = easier install). WXT + TS + Vitest. Vanilla DOM UI. Local idea-unit grading first; AI optional via the user's own Anthropic key, default model `claude-opus-5-5`.
+- 2026-12-08: AI check switched to **DeepSeek** (user's own key), model `deepseek-flash`, plain `fetch` + JSON mode, no SDK. Anthropic option dropped. A "copy prompt to claude.ai" option was considered and rejected.

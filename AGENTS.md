@@ -3,7 +3,7 @@
 Context for any coding agent (Claude, Codex, Cursor, …) working in this repo. Keep it short and current.
 
 ## What this is
-**DoIRemember** is a Chrome (MV3) extension for **active recall on Google Docs**. It covers the doc, the user types what they remember, and it grades the attempt locally (idea-level and order-independent, not a plain diff). An optional AI check uses the user's own Anthropic API key.
+**DoIRemember** is a Chrome (MV3) extension for **active recall on Google Docs**. It covers the doc, the user types what they remember, and it grades the attempt locally (idea-level and order-independent, not a plain diff). An optional AI check uses the user's own DeepSeek API key (`deepseek-flash`).
 
 Full design and progress: **[`plan.md`](plan.md)**. That file is the source of truth.
 
@@ -36,9 +36,9 @@ Full design and progress: **[`plan.md`](plan.md)**. That file is the source of t
 - **Docs catches keystrokes** in a hidden iframe (`.docs-texteventtarget-iframe`). Global shortcuts must use `chrome.commands`. Only handle Tab and other keys **inside our own overlay textarea**.
 - The overlay lives in a **Shadow DOM** host on the top document. Only one Docs selector is relied on (`.kix-appview-editor`), always with a full-viewport fallback.
 - **MV3 service worker** can be stopped at any time. Don't keep state in globals; use `chrome.storage`.
-- **API key**: `chrome.storage.local` only (never `sync`), never logged, never sent to the content script, only used in the background toward `api.anthropic.com`.
-- **Anthropic API** (see plan §4): use `@anthropic-ai/sdk` with `dangerouslyAllowBrowser: true` (user's own key). Default model `claude-opus-5-5`. Use structured outputs via `output_config.format`, **not** the deprecated `output_format`. No assistant prefill (returns 400). Thinking can't be disabled on Opus 5.5; control cost with `output_config.effort`. Always check `stop_reason` (incl. `"refusal"`) before reading content.
-- Permissions are kept small on purpose (easy install, store review). Ask before adding any; `api.anthropic.com` is an **optional** host permission.
+- **API key**: `chrome.storage.local` only (never `sync`), never logged, never sent to the content script, only used in the background toward `api.deepseek.com`.
+- **DeepSeek API** (see plan §4): OpenAI-compatible `POST https://api.deepseek.com/chat/completions`, `Authorization: Bearer <key>`, model **`deepseek-flash`** (one constant in `src/lib/ai/client.ts`). Plain `fetch`, no SDK. JSON mode (`response_format: {type: "json_object"}`) **requires the word "json" and an example shape in the prompt**, and can return empty content: validate, retry once. Check `finish_reason === "length"`. Map 401/402/429/5xx to friendly messages. Old aliases `deepseek-chat`/`deepseek-reasoner` are retired; don't use them.
+- Permissions are kept small on purpose (easy install, store review). Ask before adding any; `api.deepseek.com` is an **optional** host permission.
 
 ## Conventions
 - TypeScript strict, no `any` without a comment saying why. Named exports. Small pure functions in `lib/`.
